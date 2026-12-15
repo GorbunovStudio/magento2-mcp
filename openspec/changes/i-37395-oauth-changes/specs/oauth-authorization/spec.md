@@ -25,6 +25,21 @@ An admin SHALL be able to create an OAuth client without a secret. The token end
 - **WHEN** a client that was created with a secret posts a token request without that secret
 - **THEN** the token endpoint answers `invalid_client` with HTTP 401
 
+### Requirement: Shared organization connectors can be turned off
+The module SHALL have a setting, `magebit_mcp/oauth/allow_shared_connectors`, at default scope and on by default. While it is off, saving an OAuth client in shared organization connector mode SHALL be refused, in the Admin and on the command line, with a message that shared connectors are turned off.
+
+#### Scenario: Setting on
+- **WHEN** the setting is on and an admin saves a client in shared mode with a service Admin user
+- **THEN** the client is saved as before
+
+#### Scenario: Setting off
+- **WHEN** the setting is off and an admin creates or edits a client in shared mode, in the Admin or with `magebit:mcp:oauth:client:create`
+- **THEN** the save is refused with the message and the client is not saved in shared mode
+
+#### Scenario: Personal clients while the setting is off
+- **WHEN** the setting is off and an admin saves a client in personal mode
+- **THEN** the client is saved as before
+
 ### Requirement: Discovery metadata advertises public clients and `iss`
 The authorization server metadata SHALL list `none` in `token_endpoint_auth_methods_supported`, together with the secret-based methods, and SHALL set `authorization_response_iss_parameter_supported` to `true`.
 

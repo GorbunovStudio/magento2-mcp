@@ -3,8 +3,9 @@ schema: spec-driven
 context: |
   This repository is GorbunovStudio's fork of magebitcom/magento2-mcp-module, used by the Budsies Magento store.
   Keep the diff from upstream as small as the requirement allows: we rebase it on every upstream release.
-  Avoid unrelated refactoring and reformatting. Budsies-specific behaviour and configuration belong in the
-  Budsies_Mcp module of the Magento repository, not in this fork.
+  Avoid unrelated refactoring and reformatting. General MCP behaviour the store needs (OAuth, consent,
+  connection management, the system tools, shared result limits) is changed here; store-specific tools and
+  configuration belong in the Budsies_Mcp module of the Magento repository.
 
 # Project context (optional)
 # Add only constraints that should guide OpenSpec artifacts and workflows.

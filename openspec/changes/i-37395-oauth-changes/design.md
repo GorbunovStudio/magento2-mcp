@@ -4,7 +4,9 @@
 
 The module already has the parts this change builds on: per-admin OAuth 2.1 with PKCE S256, single-use authorization handoffs, hashed opaque tokens, rotating refresh tokens with replay detection, a check of the caller's current Admin permissions on every call, the wildcard grant (`scopes_json` NULL means "every tool the role allows"), and discovery metadata built by `Model/Url/PublicUrlBuilder`. A refresh already keeps a wildcard grant and its write flag (`RefreshTokenRotator`), and it narrows a wildcard to the client's tool list when the client has one. For a selection it clears the write flag when no selected tool writes, and `AccessTokenIssuer` derives a selection's granted scope from the selected tools; both change below.
 
-What blocks standard MCP clients is described in proposal.md. Each fork change below is the smallest edit of the existing class that owns the behaviour, because the fork is rebased on every upstream release.
+The token grid (`Controller/Adminhtml/Token/*`, `TokenGridCollection`, `magebit_mcp_token_listing.xml`) sits behind `Magebit_Mcp::mcp_tokens` and shows every user's connections. `TokenRepository::revoke()` is idempotent, and the grid's single revoke reports success even for a row a refresh has already revoked. `ConfigGet` reads one field at one scope, refuses secret paths with `forbidden`, and returns values of any length. `Model/Tool/Schema/Preset/Pagination` declares `page` and `page_size` for tools that list.
+
+What blocks standard MCP clients, and what the store needs beyond that, is described in proposal.md. Each fork change below is the smallest edit of the existing class that owns the behaviour, because the fork is rebased on every upstream release.
 
 ## Goals / Non-Goals
 
@@ -12,12 +14,15 @@ What blocks standard MCP clients is described in proposal.md. Each fork change b
 
 - Local and hosted MCP clients connect with the MCP URL and a client ID, and no user fixes a callback port.
 - The consent page records the user's tool and changes choices, and only served tools are offered.
+- Users who may connect manage their own connections on the existing Connections page, and no revoke reports success for a connection that still works.
+- `system.whoami` and `system.config.get` cover the store's everyday reads, and tools get shared result limits.
 
 **Non-Goals:**
 
 - Client ID Metadata Documents, Dynamic Client Registration and protocol revisions after `2025-06-18`.
-- Any change to the per-call request log, rate limiting, the bearer pipeline or the Admin token grid.
-- Removing the shared-connector mode or Admin-issued tokens. The consuming store turns those off in its own module.
+- Any change to the per-call request log, rate limiting or the bearer pipeline.
+- Removing the shared-connector mode or Admin-issued tokens. Shared mode gets a setting; refusing Admin-issued tokens for other users stays in the consuming store.
+- Moving the other `system.*` tools to the shared result limits. The consuming store turns them off.
 - A command-line option for public clients. Admins create them in the Admin.
 
 ## Decisions
@@ -54,6 +59,38 @@ Both controllers compare `resource`, when present, with `PublicUrlBuilder::getRe
 
 The note under the changes box says that each change still needs the user's role permission and a preview before it is applied. The store that uses this fork applies every write through a preview tool, and the base write tools are turned off there.
 
+### Shared connectors behind a setting
+
+`etc/config.xml` adds `magebit_mcp/oauth/allow_shared_connectors = 1` and `etc/adminhtml/system.xml` a Yes/No field for it in the OAuth 2.1 group, at default scope only. `AuthorizationOptionsValidator::validate()`, which both the Admin save action and `magebit:mcp:oauth:client:create` already call, returns a refusal for shared mode while the setting is off. The validator is the intake point for every client save, so no other check is added. A shared client saved before the setting was turned off keeps working; a store that wants none pins the setting off before any client exists.
+
+### Own connections on the existing Connections page
+
+The grid is reused rather than a second page built:
+
+- **Access.** The token grid's `Index`, `Revoke` and `MassRevoke` controllers, the listing's `aclResource` and the "Connections" menu entry use the connect permission `Magebit_Mcp::mcp_oauth_authorize` instead of `Magebit_Mcp::mcp_tokens`. `New`, `Save`, `Delete` and `MassDelete` keep `Magebit_Mcp::mcp_tokens`.
+- **Scope.** `ConnectionOwnerGuard` gets `ownOnlyUserId(): ?int`, the signed-in user's ID when the session lacks `Magebit_Mcp::mcp_tokens`, and null otherwise. `TokenGridCollection` and `MassRevoke`'s collection add `admin_user_id = <id>` when it is not null, and `Revoke` refuses a token of another user in that case. So "grid access" in the base's sense needs both permissions; roles with all resources have both.
+- **Actions column.** `TokenActions` leaves out the Delete link for a user without `Magebit_Mcp::mcp_tokens`. Magento's listing configuration cannot put an ACL on the "New Connection" button or on a mass action, so those stay visible and lead to Magento's access-denied response for such a user.
+
+### Revoke reports only what it ended
+
+`TokenRepository::revoke()` stays idempotent: `RefreshTokenRotator`, `AccessTokenIssuer` and `TokenRevokeCommand` rely on that. The two grid controllers check the row instead. `Revoke` loads the token and, when it is already revoked, adds one error, "Connection #%1 was renewed or revoked after the list was loaded. Reload the list and revoke the connection's current entry.", and redirects without revoking. `MassRevoke` skips already-revoked rows, counts only the rows it revoked, and adds one notice when it skipped any: "Some selected connections were renewed or already revoked after the list was loaded. Reload the list and revoke their current entries." Neither follows the refresh chain or locks rows.
+
+### `role` in `system.whoami`
+
+`WhoAmI::execute()` adds `role`, the role name from the Admin user on the authenticated context (`User::getRole()->getRoleName()`), to its payload.
+
+### `system.config.get` reads groups, scopes and levels
+
+- **Paths.** `ConfigGet` expands `path` against the keys of `Structure::getFieldPaths()`, through the `AdminhtmlLazy` structure it already uses: a field path must be a key, a group path takes the keys under it, and `section/*/field` takes the keys with that section and last segment. A path under a blocked prefix (`magebit_mcp`) is refused as now.
+- **Permissions.** `getContextualAclResources()` returns the union of `ConfigReadAcl::resourcesFor()` over the expanded paths, and `[]` when the arguments are malformed or a path has no resource; `execute()` then refuses with `ForbiddenException`, so every `[]` is backed by a refusal.
+- **Secrets.** For a path where `SensitiveFieldGuard::rejectionFor()` gives a type, encrypted-backend or keyword reason, the entry carries `is_set` instead of a value. A blocked-prefix or non-field path is refused as before.
+- **Scopes.** Without `scope_code`, `websites` and `stores` read every website or store view through the existing `WebsiteStoreResolver` or `StoreManagerInterface`, without the admin website and store.
+- **Levels.** `detail` and `offset` follow the shared result limits; at `full` an entry adds the field label and, for a field with options, the labels from `Field::getOptions()` of the comma-separated selected values. The result becomes `{"entries": [...], "truncated": bool}`, with a hint when truncated.
+
+### Shared result limits next to `Pagination`
+
+`Pagination` gains an option to also declare `count_only`. A small `Model/Tool/Result` helper parses `page`, `page_size` and `count_only` with the defaults (1 and 50) and builds the `page`, `page_size` and `total_count` fields; a second one cuts a text value to the level's cap with `length` and `next_offset` and serves `offset`. `ConfigGet` uses the text helper and the 200-entry cap. Existing tools are not migrated.
+
 ### `GET /mcp` before the pipeline
 
 `Controller/Index/Index` also implements `HttpGetActionInterface` and returns 405 with `Allow: POST` at the start of `execute()` for GET, before the audit and authentication stages.
@@ -68,7 +105,12 @@ The note under the changes box says that each change still needs the user's role
 - [The `magebit:mcp:oauth:client:create` command still creates only clients with a secret.] Admins create public clients in the Admin; a client with a secret keeps working for clients that send one.
 - [The consent note mentions a preview that the base write tools do not have.] The base write tools stay turned off in the consuming store; the wording is accepted for this fork.
 - [`composer.json` declares a fixed version.] It must be updated when the fork is rebased on a newer upstream release.
+- [The fork now changes more upstream files: the token grid controllers, its collection and listing, `ConnectionOwnerGuard`, the menu, `WhoAmI`, `ConfigGet` and `Pagination`.] Each change stays inside the class that owns the behaviour; the rebase cost is the price of not patching them from the store module.
+- [`system.config.get` returns a list of entries instead of one object.] Clients read the tool's schema and description on each connection; no stored client depends on the old shape.
+- [A user without the MCP Connections permission still sees the "New Connection" button and the Delete mass action.] Using them leads to Magento's access-denied response; hiding them needs a button provider and a mass-action modifier, which is not worth the extra fork code.
+- [A refresh that lands in the milliseconds between a revoke's check and its write can still issue a successor while the page confirms the revoke.] The window is the length of one request; the successor then shows as active and can be revoked. Accepted rather than locking around the refresh.
+- [Shared clients saved while the setting was on keep working after it is turned off.] The consuming store pins the setting off from the start.
 
 ## Migration Plan
 
-No data migration. Existing clients keep their secrets and existing tokens keep their grants. Deploying the module and running `setup:upgrade` is enough; rolling back restores the previous behaviour.
+No data migration. Existing clients keep their secrets and existing tokens keep their grants. Roles that used the Connections page with `Magebit_Mcp::mcp_tokens` alone need the connect permission too. Deploying the module and running `setup:upgrade` is enough; rolling back restores the previous behaviour.

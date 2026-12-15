@@ -2,7 +2,9 @@
 
 ## Why
 
-The Budsies store connects staff AI clients (Claude, ChatGPT, Claude Code, OpenCode, Cursor) to Magento through this module, each user signing in with their own Admin account. As shipped, the module's OAuth server makes every client hold a secret, accepts tokens for any `resource`, sends no `iss`, gives an Admin sign-in with two-factor authentication only 60 seconds, and matches loopback redirect URIs byte for byte, so local clients that pick a free port cannot connect. Its consent page also lists tools the server does not serve and cannot record "every tool my role allows, now and later" or "allow changes" as the user's own choices.
+The Budsies store connects staff AI clients (Claude, ChatGPT, Claude Code, OpenCode, Cursor) to Magento through this module, each user signing in with their own Admin account. As shipped, the module's OAuth server makes every client hold a secret, accepts tokens for any `resource`, sends no `iss`, gives an Admin sign-in with two-factor authentication only 60 seconds, and matches loopback redirect URIs byte for byte, so local clients that pick a free port cannot connect. Its consent page lists tools the server does not serve and cannot record "every tool my role allows, now and later" or "allow changes" as the user's own choices.
+
+Beyond OAuth, the store needs a few general changes that belong with the code they change rather than in a store module patching it: users who may connect should see and revoke their own connections, a revoke must not report success for a connection that a refresh has already renewed, `system.whoami` should name the user's role, `system.config.get` should be usable for everyday settings reads without ever returning secrets, and tools need shared rules that keep results bounded.
 
 ## What Changes
 
@@ -11,6 +13,12 @@ The Budsies store connects staff AI clients (Claude, ChatGPT, Claude Code, OpenC
 - **The redirect URI on the consent page.** The page shows the exact redirect URI it will send the user back to, port included.
 - **`iss` in the authorization response (RFC 9207).** Every redirect back to the client carries `iss` equal to the advertised authorization server, and the metadata says so with `authorization_response_iss_parameter_supported`.
 - **Consent choices.** The consent page lists only the tools the server serves. It records two choices of the user: the tools ("all tools my role allows, now and later" or a selection) and "Allow changes through this connection", checked by default. The changes choice alone sets the token's write flag and granted scope, and a refresh keeps it. A full grant stays full on refresh, and a selection never grows. A tool whose Magento permission the user's role lacks is not offered for selection.
+- **A setting that turns off shared organization connectors.** On by default, as upstream; when off, no OAuth client can be saved in shared mode.
+- **Own connections on the Connections page.** Users with the connect permission open the existing MCP Connections page and see and revoke only their own connections; users who also have the MCP Connections permission keep seeing and managing everyone's.
+- **No false revoke confirmation.** Revoking a connection row that a refresh renewed, or that was revoked meanwhile, says so and asks to revoke the current entry; a mass revoke leaves such rows out and says so once.
+- **`system.whoami` names the role.**
+- **`system.config.get` for everyday reads.** It reads one field, a group, or one field across a section's groups, at one scope or across every website or store view, with summary and full detail levels and option labels. Encrypted, password and secret-like settings come back only as set or not set. Long values come back in parts.
+- **Shared result limits.** Next to the existing `Pagination` schema preset, helpers for page defaults, `count_only`, paged result fields and long values in parts, used by `system.config.get` and available to every tool.
 - **`GET /mcp` answers 405** with `Allow: POST`, as the Streamable HTTP transport requires from a server without an SSE stream.
 - **A 10-minute authorization handoff**, instead of 60 seconds, so an Admin sign-in with two-factor authentication fits in it.
 - **Any port on a loopback redirect URI (RFC 8252 §7.3).** A registered `http://127.0.0.1/...` or `http://localhost/...` URI matches the same URI with any port. Every other redirect URI stays an exact match.
@@ -21,8 +29,11 @@ The Budsies store connects staff AI clients (Claude, ChatGPT, Claude Code, OpenC
 
 ### New Capabilities
 
-- `oauth-authorization`: How the OAuth authorization server accepts clients, validates authorization and token requests, and answers them: public clients, the `resource` check, `iss`, loopback redirect URI matching, the handoff lifetime and the discovery metadata.
+- `oauth-authorization`: How the OAuth authorization server accepts clients, validates authorization and token requests, and answers them: public clients, shared connectors, the `resource` check, `iss`, loopback redirect URI matching, the handoff lifetime and the discovery metadata.
 - `oauth-consent`: What the consent page shows and records, and how the recorded choices bound the issued and refreshed tokens.
+- `connection-management`: Who sees and revokes which connections on the MCP Connections page, and what a revoke reports.
+- `system-tools`: What `system.whoami` and `system.config.get` return and who may call them.
+- `tool-result-limits`: The shared rules that keep tool results bounded: paging, counts, detail levels and long values.
 - `mcp-endpoint`: How the `/mcp` endpoint answers HTTP methods other than POST.
 - `module-packaging`: The module's Composer metadata and the packages it needs.
 
@@ -32,7 +43,7 @@ None. The repository has no specs yet.
 
 ## Impact
 
-- Code: the public and Admin `authorize` controllers, the `token` controller, `RedirectUriValidator`, `AuthorizeHandoffStorage`, the authorization server metadata, the consent template and its view model, `ToolGrantResolver`, `AccessTokenIssuer`, `RefreshTokenRotator`, the OAuth client create form and its save action, `Controller/Index/Index.php`, `etc/adminhtml/system.xml` and `composer.json`.
+- Code: the public and Admin `authorize` controllers, the `token` controller, `RedirectUriValidator`, `AuthorizeHandoffStorage`, the authorization server metadata, the consent template and its view model, `ToolGrantResolver`, `AccessTokenIssuer`, `RefreshTokenRotator`, the OAuth client create form and its save action, `AuthorizationOptionsValidator`, the token grid's index, revoke and mass-revoke controllers, its collection and actions column, `ConnectionOwnerGuard`, the Admin menu, `Tool/System/WhoAmI`, `Tool/System/ConfigGet`, new result helpers next to `Model/Tool/Schema/Preset/Pagination`, `Controller/Index/Index.php`, `etc/adminhtml/system.xml`, `etc/config.xml` and `composer.json`.
 - No database schema change: a public client stores an empty secret hash in the existing column.
-- Behaviour for existing confidential clients and existing tokens is unchanged, apart from the consent page and the stricter `resource` check.
+- Behaviour changes for existing installs: the consent page, the stricter `resource` check, the shape of `system.config.get` results, and the revoke messages. Existing confidential clients and existing tokens keep working.
 - Dependency: `magebitcom/magento2-core` is no longer required.
