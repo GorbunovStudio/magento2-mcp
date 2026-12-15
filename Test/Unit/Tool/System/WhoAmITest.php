@@ -111,6 +111,7 @@ class WhoAmITest extends TestCase
         $adminUser->method('getEmail')->willReturn('operator@example.com');
         $adminUser->method('getFirstName')->willReturn(null);
         $adminUser->method('getLastName')->willReturn(null);
+        $adminUser->method('getRole')->willReturn($this->createMock(Role::class));
         $this->contextProvider->set(new AuthenticatedContext($token, $adminUser));
 
         $result = (new WhoAmI($this->contextProvider, $this->createMock(ModuleConfig::class)))

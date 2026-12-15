@@ -77,11 +77,11 @@ class TokenActionsTest extends TestCase
             [],
             ['name' => 'actions']
         );
-        /** @var array{data: array{items: array<int, array<string, mixed>>}} $result */
         $row = ['id' => 7, 'name' => 'Claude', 'revoked_at' => $revokedAt];
         if ($isRevoked !== null) {
             $row['is_revoked'] = $isRevoked;
         }
+        /** @var array{data: array{items: array<int, array<string, mixed>>}} $result */
         $result = $column->prepareDataSource(['data' => ['items' => [$row]]]);
         $cell = $result['data']['items'][0]['actions'] ?? null;
         self::assertIsArray($cell);

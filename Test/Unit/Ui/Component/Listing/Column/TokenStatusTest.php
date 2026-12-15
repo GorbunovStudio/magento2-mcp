@@ -26,7 +26,8 @@ class TokenStatusTest extends TestCase
         $item = $this->render(['revoked_at' => null, 'expires_at' => '2099-01-01 00:00:00']);
 
         self::assertFalse($item['is_revoked']);
-        self::assertStringContainsString('Active', (string) $item['revoked_at']);
+        self::assertIsString($item['revoked_at']);
+        self::assertStringContainsString('Active', $item['revoked_at']);
     }
 
     public function testRevokedRowIsFlaggedRevoked(): void
@@ -34,7 +35,8 @@ class TokenStatusTest extends TestCase
         $item = $this->render(['revoked_at' => '2026-12-15 10:00:00', 'expires_at' => '2099-01-01 00:00:00']);
 
         self::assertTrue($item['is_revoked']);
-        self::assertStringContainsString('Revoked', (string) $item['revoked_at']);
+        self::assertIsString($item['revoked_at']);
+        self::assertStringContainsString('Revoked', $item['revoked_at']);
     }
 
     public function testExpiredRowIsNotFlaggedRevoked(): void
