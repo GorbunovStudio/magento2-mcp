@@ -10,10 +10,10 @@ namespace Magebit\Mcp\Controller\Adminhtml\Tools;
 
 use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Model\Tool\DisabledTools;
+use Magebit\Mcp\Model\Tool\DisabledToolsPin;
 use Magento\Backend\App\Action;
 use Magento\Backend\App\Action\Context;
 use Magento\Backend\Model\View\Result\Redirect;
-use Magento\Config\Model\Config\Reader\Source\Deployed\SettingChecker;
 use Magento\Framework\App\Action\HttpPostActionInterface;
 
 /**
@@ -32,7 +32,7 @@ class Toggle extends Action implements HttpPostActionInterface
         Context $context,
         private readonly ToolRegistryInterface $toolRegistry,
         private readonly DisabledTools $disabledTools,
-        private readonly SettingChecker $settingChecker
+        private readonly DisabledToolsPin $pin
     ) {
         parent::__construct($context);
     }
@@ -46,7 +46,7 @@ class Toggle extends Action implements HttpPostActionInterface
         $redirect = $this->resultRedirectFactory->create();
         $redirect->setPath('magebit_mcp/tools/index');
 
-        if ($this->settingChecker->isReadOnly(DisabledTools::XML_PATH_DISABLED_TOOLS, 'default')) {
+        if ($this->pin->isPinned()) {
             $this->messageManager->addErrorMessage(
                 (string) __(
                     'The list of turned-off tools is set in the deployment configuration and cannot be changed here.'
@@ -62,7 +62,7 @@ class Toggle extends Action implements HttpPostActionInterface
             return $redirect;
         }
 
-        if ($this->disabledTools->isDisabled($tool) === $disabled) {
+        if (!$this->disabledTools->setDisabled($tool, $disabled)) {
             $this->messageManager->addNoticeMessage((string) __(
                 $disabled ? 'Tool "%1" is already disabled.' : 'Tool "%1" is already enabled.',
                 $tool
@@ -70,7 +70,6 @@ class Toggle extends Action implements HttpPostActionInterface
             return $redirect;
         }
 
-        $this->disabledTools->setDisabled($tool, $disabled);
         $this->messageManager->addSuccessMessage((string) __(
             $disabled ? 'Tool "%1" disabled.' : 'Tool "%1" enabled.',
             $tool

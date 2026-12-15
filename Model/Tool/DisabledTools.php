@@ -11,6 +11,9 @@ namespace Magebit\Mcp\Model\Tool;
 use Magento\Framework\App\Cache\TypeListInterface;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\Config\Storage\WriterInterface;
+use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\Exception\LocalizedException;
+use Magento\Framework\Lock\LockManagerInterface;
 
 /**
  * Admin-managed set of disabled MCP tools. Disabled tools behave exactly like
@@ -19,6 +22,8 @@ use Magento\Framework\App\Config\Storage\WriterInterface;
 class DisabledTools
 {
     public const XML_PATH_DISABLED_TOOLS = 'magebit_mcp/tools/disabled';
+
+    private const LOCK_NAME = 'magebit_mcp_tools_disabled';
 
     /**
      * @var list<string>|null
@@ -29,11 +34,15 @@ class DisabledTools
      * @param ScopeConfigInterface $scopeConfig
      * @param WriterInterface $configWriter
      * @param TypeListInterface $cacheTypeList
+     * @param ResourceConnection $resourceConnection
+     * @param LockManagerInterface $lockManager
      */
     public function __construct(
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly WriterInterface $configWriter,
-        private readonly TypeListInterface $cacheTypeList
+        private readonly TypeListInterface $cacheTypeList,
+        private readonly ResourceConnection $resourceConnection,
+        private readonly LockManagerInterface $lockManager
     ) {
     }
 
@@ -50,20 +59,7 @@ class DisabledTools
             return $this->cache;
         }
 
-        $raw = $this->scopeConfig->getValue(self::XML_PATH_DISABLED_TOOLS);
-        if (!is_string($raw) || trim($raw) === '') {
-            return $this->cache = [];
-        }
-
-        $names = [];
-        foreach (preg_split('/\r\n|\r|\n/', $raw) ?: [] as $line) {
-            $line = trim($line);
-            if ($line !== '') {
-                $names[] = $line;
-            }
-        }
-
-        return $this->cache = array_values(array_unique($names));
+        return $this->cache = $this->parse($this->scopeConfig->getValue(self::XML_PATH_DISABLED_TOOLS));
     }
 
     /**
@@ -76,27 +72,74 @@ class DisabledTools
     }
 
     /**
-     * No-op when the requested state already holds; otherwise persists and
-     * cleans the config cache so the MCP endpoint sees it immediately.
+     * Adds or removes a tool in the turned-off list, reading the stored list under a lock so that overlapping
+     * changes do not overwrite each other.
      *
      * @param string $toolName
      * @param bool $disabled
-     * @return void
+     * @return bool Whether the list changed
+     * @throws LocalizedException
      */
-    public function setDisabled(string $toolName, bool $disabled): void
+    public function setDisabled(string $toolName, bool $disabled): bool
     {
-        $current = $this->getAll();
-        $updated = $disabled
-            ? array_merge($current, [$toolName])
-            : array_values(array_diff($current, [$toolName]));
-        $updated = array_values(array_unique($updated));
-
-        if ($updated === $current) {
-            return;
+        if (!$this->lockManager->lock(self::LOCK_NAME, 10)) {
+            throw new LocalizedException(__('The list of turned-off tools is being changed. Try again.'));
         }
 
-        $this->configWriter->save(self::XML_PATH_DISABLED_TOOLS, implode("\n", $updated));
-        $this->cacheTypeList->cleanType('config');
-        $this->cache = $updated;
+        try {
+            $current = $this->parse($this->readStored());
+            $updated = $disabled
+                ? array_merge($current, [$toolName])
+                : array_values(array_diff($current, [$toolName]));
+            $updated = array_values(array_unique($updated));
+
+            if ($updated === $current) {
+                $this->cache = $current;
+                return false;
+            }
+
+            $this->configWriter->save(self::XML_PATH_DISABLED_TOOLS, implode("\n", $updated));
+            $this->cacheTypeList->cleanType('config');
+            $this->cache = $updated;
+            return true;
+        } finally {
+            $this->lockManager->unlock(self::LOCK_NAME);
+        }
+    }
+
+    /**
+     * @return mixed
+     */
+    private function readStored(): mixed
+    {
+        $connection = $this->resourceConnection->getConnection();
+        return $connection->fetchOne(
+            $connection->select()
+                ->from($this->resourceConnection->getTableName('core_config_data'), 'value')
+                ->where('scope = ?', 'default')
+                ->where('scope_id = ?', 0)
+                ->where('path = ?', self::XML_PATH_DISABLED_TOOLS)
+        );
+    }
+
+    /**
+     * @param mixed $raw
+     * @return array<int, string>
+     */
+    private function parse(mixed $raw): array
+    {
+        if (!is_string($raw) || trim($raw) === '') {
+            return [];
+        }
+
+        $names = [];
+        foreach (preg_split('/\r\n|\r|\n/', $raw) ?: [] as $line) {
+            $line = trim($line);
+            if ($line !== '') {
+                $names[] = $line;
+            }
+        }
+
+        return array_values(array_unique($names));
     }
 }

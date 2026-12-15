@@ -10,8 +10,8 @@ namespace Magebit\Mcp\ViewModel;
 
 use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Model\Tool\DisabledTools;
+use Magebit\Mcp\Model\Tool\DisabledToolsPin;
 use Magebit\Mcp\Model\Tool\WriteMode;
-use Magento\Config\Model\Config\Reader\Source\Deployed\SettingChecker;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 
 /**
@@ -27,7 +27,7 @@ class ToolManagement implements ArgumentInterface
     public function __construct(
         private readonly ToolRegistryInterface $toolRegistry,
         private readonly DisabledTools $disabledTools,
-        private readonly SettingChecker $settingChecker
+        private readonly DisabledToolsPin $pin
     ) {
     }
 
@@ -81,6 +81,6 @@ class ToolManagement implements ArgumentInterface
      */
     public function isListPinned(): bool
     {
-        return $this->settingChecker->isReadOnly(DisabledTools::XML_PATH_DISABLED_TOOLS, 'default');
+        return $this->pin->isPinned();
     }
 }

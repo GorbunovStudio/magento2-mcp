@@ -11,10 +11,10 @@ namespace Magebit\Mcp\Test\Unit\Controller\Adminhtml\Tools;
 use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Controller\Adminhtml\Tools\Toggle;
 use Magebit\Mcp\Model\Tool\DisabledTools;
+use Magebit\Mcp\Model\Tool\DisabledToolsPin;
 use Magento\Backend\App\Action\Context;
 use Magento\Backend\Model\View\Result\Redirect;
 use Magento\Backend\Model\View\Result\RedirectFactory;
-use Magento\Config\Model\Config\Reader\Source\Deployed\SettingChecker;
 use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Message\ManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -56,18 +56,18 @@ class ToggleTest extends TestCase
 
     public function testAnUnpinnedListSavesAndConfirms(): void
     {
-        $this->disabledTools->method('isDisabled')->willReturn(false);
-        $this->disabledTools->expects(self::once())->method('setDisabled')->with('system.whoami', true);
+        $this->disabledTools->expects(self::once())->method('setDisabled')->with('system.whoami', true)
+            ->willReturn(true);
         $this->messages->expects(self::once())->method('addSuccessMessage')
             ->with(self::stringContains('disabled'));
 
         $this->controller(false, '1')->execute();
     }
 
-    public function testAToggleForTheCurrentStateOnlyGetsANotice(): void
+    public function testAToggleThatChangesNothingOnlyGetsANotice(): void
     {
-        $this->disabledTools->method('isDisabled')->willReturn(true);
-        $this->disabledTools->expects(self::never())->method('setDisabled');
+        $this->disabledTools->expects(self::once())->method('setDisabled')->with('system.whoami', true)
+            ->willReturn(false);
         $this->messages->expects(self::once())->method('addNoticeMessage')
             ->with(self::stringContains('already disabled'));
         $this->messages->expects(self::never())->method('addSuccessMessage');
@@ -84,8 +84,8 @@ class ToggleTest extends TestCase
     {
         $registry = $this->createMock(ToolRegistryInterface::class);
         $registry->method('has')->willReturn(true);
-        $checker = $this->createMock(SettingChecker::class);
-        $checker->method('isReadOnly')->willReturn($pinned);
+        $checker = $this->createMock(DisabledToolsPin::class);
+        $checker->method('isPinned')->willReturn($pinned);
 
         $request = $this->createMock(RequestInterface::class);
         $request->method('getParam')->willReturnMap([['tool', null, 'system.whoami'], ['disabled', null, $disabled]]);

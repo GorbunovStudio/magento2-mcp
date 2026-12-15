@@ -11,9 +11,9 @@ namespace Magebit\Mcp\Test\Unit\ViewModel;
 use Magebit\Mcp\Api\ToolInterface;
 use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Model\Tool\DisabledTools;
+use Magebit\Mcp\Model\Tool\DisabledToolsPin;
 use Magebit\Mcp\Model\Tool\WriteMode;
 use Magebit\Mcp\ViewModel\ToolManagement;
-use Magento\Config\Model\Config\Reader\Source\Deployed\SettingChecker;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -81,12 +81,12 @@ class ToolManagementTest extends TestCase
 
     /**
      * @param bool $pinned
-     * @return SettingChecker&MockObject
+     * @return DisabledToolsPin&MockObject
      */
-    private function checker(bool $pinned): SettingChecker&MockObject
+    private function checker(bool $pinned): DisabledToolsPin&MockObject
     {
-        $checker = $this->createMock(SettingChecker::class);
-        $checker->method('isReadOnly')->with('magebit_mcp/tools/disabled', 'default')->willReturn($pinned);
+        $checker = $this->createMock(DisabledToolsPin::class);
+        $checker->method('isPinned')->willReturn($pinned);
         return $checker;
     }
 }
