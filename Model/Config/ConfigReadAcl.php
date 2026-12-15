@@ -16,9 +16,10 @@ use Magento\Config\Model\Config\Structure\Element\Section;
  *
  * A value is shown by the field that stores it, in the section that declares that field, and the section's
  * `<resource>` decides who may open it. A stored path can be written by more than one field (`<config_path>`),
- * so every declaring section's resource is required. A path no field stores, or one declared in a section
- * without a resource, has no admin-panel equivalent: {@see self::resourcesFor()} answers null and the caller
- * refuses the read.
+ * so every declaring section's resource is required. A declaration in a section without a resource, such as a
+ * hidden template section that fields are reused from, shows the value nowhere and adds no requirement. A path no
+ * field stores, or one whose declarations all lack a resource, has no admin-panel equivalent:
+ * {@see self::resourcesFor()} answers null and the caller refuses the read.
  */
 class ConfigReadAcl
 {
@@ -48,10 +49,12 @@ class ConfigReadAcl
             $sectionId = explode('/', is_string($structurePath) ? $structurePath : '')[0];
             $section = $sectionId === '' ? null : $this->configStructure->getElement($sectionId);
             $resource = $section instanceof Section ? $section->getAttribute('resource') : null;
-            if (!is_string($resource) || $resource === '') {
-                return null;
+            if (is_string($resource) && $resource !== '') {
+                $resources[$resource] = true;
             }
-            $resources[$resource] = true;
+        }
+        if ($resources === []) {
+            return null;
         }
 
         $list = array_keys($resources);

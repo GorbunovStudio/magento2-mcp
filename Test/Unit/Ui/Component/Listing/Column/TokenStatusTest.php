@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Test\Unit\Ui\Component\Listing\Column;
 
+use Magebit\Mcp\Model\OAuth\RefreshTokenRepository;
 use Magebit\Mcp\Ui\Component\Listing\Column\TokenStatus;
 use Magento\Framework\Escaper;
 use Magento\Framework\Stdlib\DateTime\DateTime;
@@ -25,7 +26,7 @@ class TokenStatusTest extends TestCase
     {
         $item = $this->render(['revoked_at' => null, 'expires_at' => '2099-01-01 00:00:00']);
 
-        self::assertFalse($item['is_revoked']);
+        self::assertFalse($item['is_ended']);
         self::assertIsString($item['revoked_at']);
         self::assertStringContainsString('Active', $item['revoked_at']);
     }
@@ -34,23 +35,35 @@ class TokenStatusTest extends TestCase
     {
         $item = $this->render(['revoked_at' => '2026-12-15 10:00:00', 'expires_at' => '2099-01-01 00:00:00']);
 
-        self::assertTrue($item['is_revoked']);
+        self::assertTrue($item['is_ended']);
         self::assertIsString($item['revoked_at']);
         self::assertStringContainsString('Revoked', $item['revoked_at']);
     }
 
-    public function testExpiredRowIsNotFlaggedRevoked(): void
+    public function testExpiredRowWithNothingToRenewItIsEnded(): void
     {
-        $item = $this->render(['revoked_at' => null, 'expires_at' => '2000-01-01 00:00:00']);
+        $item = $this->render(['id' => 3, 'revoked_at' => null, 'expires_at' => '2000-01-01 00:00:00']);
 
-        self::assertFalse($item['is_revoked']);
+        self::assertTrue($item['is_ended']);
+        self::assertIsString($item['revoked_at']);
+        self::assertStringContainsString('Expired', $item['revoked_at']);
+    }
+
+    public function testExpiredBearerThatARefreshTokenCanRenewStaysActive(): void
+    {
+        $item = $this->render(['id' => 3, 'revoked_at' => null, 'expires_at' => '2000-01-01 00:00:00'], [3]);
+
+        self::assertFalse($item['is_ended']);
+        self::assertIsString($item['revoked_at']);
+        self::assertStringContainsString('Active', $item['revoked_at']);
     }
 
     /**
      * @param array<string, mixed> $row
+     * @param array<int, int> $renewable Access token IDs a refresh token can renew.
      * @return array<string, mixed>
      */
-    private function render(array $row): array
+    private function render(array $row, array $renewable = []): array
     {
         $context = $this->createMock(ContextInterface::class);
         $context->method('getProcessor')->willReturn($this->createMock(Processor::class));
@@ -60,11 +73,17 @@ class TokenStatusTest extends TestCase
         $dateTime = $this->createMock(DateTime::class);
         $dateTime->method('gmtTimestamp')->willReturn(strtotime('2026-12-15 12:00:00 UTC'));
 
+        $refreshTokens = $this->createMock(RefreshTokenRepository::class);
+        $refreshTokens->method('getRenewableAccessTokenIds')->willReturnCallback(
+            static fn (array $ids): array => array_values(array_intersect($ids, $renewable))
+        );
+
         $column = new TokenStatus(
             $context,
             $this->createMock(UiComponentFactory::class),
             $escaper,
             $dateTime,
+            $refreshTokens,
             [],
             ['name' => 'revoked_at']
         );

@@ -172,6 +172,43 @@ class AuthorizeTest extends TestCase
         self::assertSame(self::ISSUER, $query['iss']);
     }
 
+    public function testUrlParametersCannotOverrideTheSubmittedDecision(): void
+    {
+        $this->codeIssuer->expects(self::never())->method('issue');
+
+        $this->submit(['oauth_action' => 'deny'], ['*'], ['oauth_action' => 'approve', 'tool_choice' => 'all']);
+
+        self::assertSame('access_denied', $this->query()['error']);
+    }
+
+    public function testUrlParametersCannotWidenTheSubmittedGrant(): void
+    {
+        $this->codeIssuer->expects(self::once())->method('issue')->with(
+            9,
+            42,
+            self::REDIRECT_URI,
+            'challenge',
+            'S256',
+            'mcp:read',
+            ['system.whoami']
+        )->willReturn('the-code');
+
+        $this->submit(
+            ['oauth_action' => 'approve', 'tool_choice' => 'selected', 'resource' => ['Mod::whoami']],
+            ['*'],
+            ['tool_choice' => 'all', 'allow_changes' => '1']
+        );
+    }
+
+    public function testAMissingActionIsADenial(): void
+    {
+        $this->codeIssuer->expects(self::never())->method('issue');
+
+        $this->submit(['tool_choice' => 'all', 'allow_changes' => '1'], ['*']);
+
+        self::assertSame('access_denied', $this->query()['error']);
+    }
+
     public function testDenialRedirectsWithAccessDeniedStateAndIssuer(): void
     {
         $this->codeIssuer->expects(self::never())->method('issue');
@@ -198,14 +235,21 @@ class AuthorizeTest extends TestCase
     /**
      * @param array<string, mixed> $post
      * @param array<int, string> $clientTools
+     * @param array<string, mixed> $query Parameters of the consent URL, which Magento's getParam() prefers.
      * @return void
      */
-    private function submit(array $post, array $clientTools): void
+    private function submit(array $post, array $clientTools, array $query = []): void
     {
         $request = $this->createMock(HttpRequest::class);
         $request->method('isPost')->willReturn(true);
+        // getParam() reads the query before the body, as Magento does; the decision must come from the body.
         $request->method('getParam')->willReturnCallback(
-            static fn (string $name, mixed $default = null): mixed => $name === 'h' ? 'nonce' : ($post[$name] ?? $default)
+            static fn (string $name, mixed $default = null): mixed => $name === 'h'
+                ? 'nonce'
+                : ($query[$name] ?? $post[$name] ?? $default)
+        );
+        $request->method('getPost')->willReturnCallback(
+            static fn (string $name, mixed $default = null): mixed => $post[$name] ?? $default
         );
 
         $response = $this->createMock(HttpResponse::class);

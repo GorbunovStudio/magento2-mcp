@@ -10,8 +10,10 @@ namespace Magebit\Mcp\Test\Unit\Controller\Adminhtml\Token;
 
 use Magebit\Mcp\Controller\Adminhtml\Token\MassRevoke;
 use Magebit\Mcp\Model\Adminhtml\ConnectionOwnerGuard;
+use Magebit\Mcp\Model\Adminhtml\ConnectionStatus;
 use Magebit\Mcp\Model\ResourceModel\Token\Collection;
 use Magebit\Mcp\Model\ResourceModel\Token\CollectionFactory;
+use Magebit\Mcp\Model\OAuth\RefreshTokenRepository;
 use Magebit\Mcp\Model\Token;
 use Magebit\Mcp\Model\TokenRepository;
 use Magento\Backend\App\Action\Context;
@@ -66,6 +68,18 @@ class MassRevokeTest extends TestCase
         $this->controller([$this->row(1, false), $this->row(2, true), $this->row(3, false)])->execute();
     }
 
+    public function testExpiredRowsWithNothingToRenewThemAreLeftOutAndReportedOnce(): void
+    {
+        // Row 1 expired with no refresh token; row 2 expired but renewable; row 3 active.
+        $this->tokens->expects(self::exactly(2))->method('revoke');
+        $this->messages->expects(self::once())->method('addSuccessMessage')->with(self::stringContains('2'));
+        $this->messages->expects(self::once())->method('addNoticeMessage')
+            ->with(self::stringContains('already expired'));
+        $rows = [$this->row(1, false, true), $this->row(2, false, true), $this->row(3, false)];
+
+        $this->controller($rows)->execute();
+    }
+
     public function testOnlyRevokedRowsRevokeNothingAndReportOnce(): void
     {
         $this->tokens->expects(self::never())->method('revoke');
@@ -99,11 +113,12 @@ class MassRevokeTest extends TestCase
      * @param bool $revoked
      * @return Token
      */
-    private function row(int $id, bool $revoked): Token
+    private function row(int $id, bool $revoked, bool $expired = false): Token
     {
         $token = $this->createMock(Token::class);
         $token->method('getId')->willReturn($id);
         $token->method('isRevoked')->willReturn($revoked);
+        $token->method('isExpired')->willReturn($expired);
         return $token;
     }
 
@@ -142,6 +157,11 @@ class MassRevokeTest extends TestCase
         $guard = $this->createMock(ConnectionOwnerGuard::class);
         $guard->method('ownOnlyUserId')->willReturn($ownOnlyUserId);
 
-        return new MassRevoke($context, $filter, $factory, $this->tokens, $guard);
+        $refreshTokens = $this->createMock(RefreshTokenRepository::class);
+        $refreshTokens->method('getRenewableAccessTokenIds')->willReturnCallback(
+            static fn (array $ids): array => array_values(array_intersect($ids, [2]))
+        );
+
+        return new MassRevoke($context, $filter, $factory, $this->tokens, $guard, new ConnectionStatus($refreshTokens));
     }
 }

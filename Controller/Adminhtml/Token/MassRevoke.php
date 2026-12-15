@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Magebit\Mcp\Controller\Adminhtml\Token;
 
 use Magebit\Mcp\Model\Adminhtml\ConnectionOwnerGuard;
+use Magebit\Mcp\Model\Adminhtml\ConnectionStatus;
 use Magebit\Mcp\Model\ResourceModel\Token\CollectionFactory;
 use Magebit\Mcp\Model\Token;
 use Magebit\Mcp\Model\TokenRepository;
@@ -34,13 +35,15 @@ class MassRevoke extends Action implements HttpPostActionInterface
      * @param CollectionFactory $collectionFactory
      * @param TokenRepository $tokenRepository
      * @param ConnectionOwnerGuard $ownerGuard
+     * @param ConnectionStatus $connectionStatus
      */
     public function __construct(
         Context $context,
         private readonly Filter $filter,
         private readonly CollectionFactory $collectionFactory,
         private readonly TokenRepository $tokenRepository,
-        private readonly ConnectionOwnerGuard $ownerGuard
+        private readonly ConnectionOwnerGuard $ownerGuard,
+        private readonly ConnectionStatus $connectionStatus
     ) {
         parent::__construct($context);
     }
@@ -67,6 +70,7 @@ class MassRevoke extends Action implements HttpPostActionInterface
 
         $revoked = 0;
         $skipped = 0;
+        $expired = 0;
         foreach ($collection->getItems() as $token) {
             if (!$token instanceof Token) {
                 continue;
@@ -77,6 +81,10 @@ class MassRevoke extends Action implements HttpPostActionInterface
             }
             if ($token->isRevoked()) {
                 $skipped++;
+                continue;
+            }
+            if ($this->connectionStatus->isEnded($token)) {
+                $expired++;
                 continue;
             }
             try {
@@ -99,6 +107,12 @@ class MassRevoke extends Action implements HttpPostActionInterface
             $this->messageManager->addNoticeMessage((string) __(
                 'Some selected connections were renewed or already revoked after the list was loaded. Reload the'
                 . ' list and revoke their current entries.'
+            ));
+        }
+
+        if ($expired > 0) {
+            $this->messageManager->addNoticeMessage((string) __(
+                'Some selected connections had already expired and could not be revoked.'
             ));
         }
 

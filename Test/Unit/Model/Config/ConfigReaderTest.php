@@ -249,6 +249,14 @@ class ConfigReaderTest extends TestCase
         self::assertFalse($result['truncated']);
     }
 
+    public function testAFieldWithoutAUsablePermissionIsRefusedAndNothingIsRead(): void
+    {
+        $this->scopeConfig->expects(self::never())->method('getValue');
+        $this->expectException(ForbiddenException::class);
+
+        $this->reader(['carriers/tablerate/title' => null])->read('carriers/*/title', 'default', null, 'summary');
+    }
+
     public function testResourcesAreTheUnionOverTheExpandedFields(): void
     {
         self::assertSame(

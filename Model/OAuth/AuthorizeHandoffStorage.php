@@ -125,8 +125,9 @@ class AuthorizeHandoffStorage
             ? (string) $row['expires_at']
             : '';
 
-        if ($deleteWhenFound) {
-            $connection->delete($table, ['id = ?' => $id]);
+        if ($deleteWhenFound && (int) $connection->delete($table, ['id = ?' => $id]) !== 1) {
+            // Another request deleted the row first: the handoff is already used.
+            return null;
         }
 
         if ($expiresAt !== '' && $expiresAt < $this->now()) {

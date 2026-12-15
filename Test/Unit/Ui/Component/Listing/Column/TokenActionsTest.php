@@ -54,10 +54,10 @@ class TokenActionsTest extends TestCase
     /**
      * @param int|null $ownOnlyUserId
      * @param string|null $revokedAt
-     * @param bool|null $isRevoked Set by the status column when it ran first.
+     * @param bool|null $isEnded Set by the status column when it ran first.
      * @return array<string, mixed>
      */
-    private function actions(?int $ownOnlyUserId, ?string $revokedAt, ?bool $isRevoked = null): array
+    private function actions(?int $ownOnlyUserId, ?string $revokedAt, ?bool $isEnded = null): array
     {
         $context = $this->createMock(ContextInterface::class);
         $context->method('getProcessor')->willReturn($this->createMock(Processor::class));
@@ -78,8 +78,8 @@ class TokenActionsTest extends TestCase
             ['name' => 'actions']
         );
         $row = ['id' => 7, 'name' => 'Claude', 'revoked_at' => $revokedAt];
-        if ($isRevoked !== null) {
-            $row['is_revoked'] = $isRevoked;
+        if ($isEnded !== null) {
+            $row['is_ended'] = $isEnded;
         }
         /** @var array{data: array{items: array<int, array<string, mixed>>}} $result */
         $result = $column->prepareDataSource(['data' => ['items' => [$row]]]);

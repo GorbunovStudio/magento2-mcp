@@ -72,6 +72,9 @@ class ConfigReader
         }
         $reasons = [];
         foreach ($fields as $field) {
+            if ($this->readAcl->resourcesFor($field) === null) {
+                throw $this->notReadable($path);
+            }
             $reason = $this->sensitiveFieldGuard->rejectionFor($field);
             if ($reason !== null && !in_array($reason, self::SECRET_REASONS, true)) {
                 throw $this->notReadable($path);

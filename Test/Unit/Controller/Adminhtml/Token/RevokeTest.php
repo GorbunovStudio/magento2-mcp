@@ -10,6 +10,8 @@ namespace Magebit\Mcp\Test\Unit\Controller\Adminhtml\Token;
 
 use Magebit\Mcp\Controller\Adminhtml\Token\Revoke;
 use Magebit\Mcp\Model\Adminhtml\ConnectionOwnerGuard;
+use Magebit\Mcp\Model\Adminhtml\ConnectionStatus;
+use Magebit\Mcp\Model\OAuth\RefreshTokenRepository;
 use Magebit\Mcp\Model\Token;
 use Magebit\Mcp\Model\TokenRepository;
 use Magento\Backend\App\Action\Context;
@@ -87,6 +89,35 @@ class RevokeTest extends TestCase
         $this->controller(5)->execute();
     }
 
+    public function testAnExpiredConnectionWithNothingToRenewItIsReportedNotConfirmed(): void
+    {
+        $this->tokens->method('getById')->with(7)->willReturn($this->token(7, 5, false, 'Claude', true));
+        $this->tokens->expects(self::never())->method('revoke');
+        $this->messages->expects(self::never())->method('addSuccessMessage');
+        $this->messages->expects(self::once())->method('addErrorMessage')
+            ->with(self::stringContains('already expired'));
+
+        $this->controller(null)->execute();
+    }
+
+    public function testAnExpiredBearerThatARefreshTokenCanRenewIsRevoked(): void
+    {
+        $token = $this->token(7, 5, false, 'Claude', true);
+        $this->tokens->method('getById')->with(7)->willReturn($token);
+        $this->tokens->expects(self::once())->method('revoke')->with(7)->willReturn($token);
+        $this->messages->expects(self::once())->method('addSuccessMessage');
+
+        $this->controller(null, true)->execute();
+    }
+
+    private function refreshTokens(bool $renewable): RefreshTokenRepository
+    {
+        $repo = $this->createMock(RefreshTokenRepository::class);
+        $repo->method('getRenewableAccessTokenIds')->willReturn($renewable ? [7] : []);
+
+        return $repo;
+    }
+
     /**
      * @param int $id
      * @param int $adminUserId
@@ -94,12 +125,13 @@ class RevokeTest extends TestCase
      * @param string $name
      * @return Token
      */
-    private function token(int $id, int $adminUserId, bool $revoked, string $name): Token
+    private function token(int $id, int $adminUserId, bool $revoked, string $name, bool $expired = false): Token
     {
         $token = $this->createMock(Token::class);
         $token->method('getId')->willReturn($id);
         $token->method('getAdminUserId')->willReturn($adminUserId);
         $token->method('isRevoked')->willReturn($revoked);
+        $token->method('isExpired')->willReturn($expired);
         $token->method('getName')->willReturn($name);
         return $token;
     }
@@ -108,7 +140,7 @@ class RevokeTest extends TestCase
      * @param int|null $ownOnlyUserId Null for a user who sees every connection.
      * @return Revoke
      */
-    private function controller(?int $ownOnlyUserId): Revoke
+    private function controller(?int $ownOnlyUserId, bool $renewable = false): Revoke
     {
         $request = $this->createMock(HttpRequest::class);
         $request->method('getParam')->willReturnCallback(
@@ -125,6 +157,6 @@ class RevokeTest extends TestCase
         $guard = $this->createMock(ConnectionOwnerGuard::class);
         $guard->method('ownOnlyUserId')->willReturn($ownOnlyUserId);
 
-        return new Revoke($context, $this->tokens, $guard);
+        return new Revoke($context, $this->tokens, $guard, new ConnectionStatus($this->refreshTokens($renewable)));
     }
 }

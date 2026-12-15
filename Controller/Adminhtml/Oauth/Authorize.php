@@ -192,8 +192,10 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
 
         $state = ConsentParamsResolver::stringFromParams($params, 'state');
 
-        $action = $this->getRequest()->getParam('oauth_action');
-        if (is_string($action) && $action === 'deny') {
+        // The form posts to a URL that carries its own query, and getParam() lets the query win over the body, so
+        // every decision is read from the POST body only. Anything but an explicit approval is a denial.
+        $action = $this->postValue('oauth_action');
+        if ($action !== 'approve') {
             return $this->redirectToClient($redirectUri, [
                 'error' => 'access_denied',
                 'error_description' => 'User denied authorization.',
@@ -230,13 +232,13 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
             }
         }
 
-        $rawResources = $this->getRequest()->getParam('resource');
+        $rawResources = $this->postValue('resource');
         $tickedTools = $this->consentParamsResolver->parseSubmittedToolNames(
             is_array($rawResources) ? $rawResources : null
         );
         // A post without a tool choice is treated as a selection, which grants nothing unless tools are ticked.
-        $toolChoice = $this->getRequest()->getParam('tool_choice') === 'all' ? 'all' : 'selected';
-        $allowChanges = $this->getRequest()->getParam('allow_changes') === '1';
+        $toolChoice = $this->postValue('tool_choice') === 'all' ? 'all' : 'selected';
+        $allowChanges = $this->postValue('allow_changes') === '1';
         $grant = $this->toolGrantResolver->resolveConsent(
             $client->getAllowedTools(),
             $toolChoice,
@@ -348,6 +350,16 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
             'error_description' => $decision->description(),
             'state' => $state,
         ]);
+    }
+
+    /**
+     * @param string $name
+     * @return mixed
+     */
+    private function postValue(string $name): mixed
+    {
+        $request = $this->getRequest();
+        return $request instanceof HttpRequest ? $request->getPost($name) : null;
     }
 
     /**

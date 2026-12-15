@@ -127,6 +127,24 @@ class AuthorizeHandoffStorageTest extends TestCase
         self::assertSame(['client_id' => 'abc'], $this->storage->consume('nonce'));
     }
 
+    public function testConsumeReturnsNullWhenAnotherRequestDeletedTheRowFirst(): void
+    {
+        $this->hasher->method('hash')->willReturn('h:nonce');
+        $this->dateTime->method('gmtDate')->willReturn('2026-04-28 11:59:00');
+        $select = $this->createMock(Select::class);
+        $select->method('from')->willReturnSelf();
+        $select->method('where')->willReturnSelf();
+        $this->connection->method('select')->willReturn($select);
+        $this->connection->method('fetchRow')->willReturn([
+            'id' => 7,
+            'params_json' => '{"client_id":"abc"}',
+            'expires_at' => '2026-04-28 12:00:00',
+        ]);
+        $this->connection->expects(self::once())->method('delete')->willReturn(0);
+
+        self::assertNull($this->storage->consume('nonce'));
+    }
+
     public function testConsumeReturnsNullForUnknownNonce(): void
     {
         $this->hasher->method('hash')->willReturn('h:nonce');

@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Magebit\Mcp\Controller\Adminhtml\Token;
 
 use Magebit\Mcp\Model\Adminhtml\ConnectionOwnerGuard;
+use Magebit\Mcp\Model\Adminhtml\ConnectionStatus;
 use Magebit\Mcp\Model\TokenRepository;
 use Magento\Backend\App\Action;
 use Magento\Backend\App\Action\Context;
@@ -31,11 +32,13 @@ class Revoke extends Action implements HttpPostActionInterface
      * @param Context $context
      * @param TokenRepository $tokenRepository
      * @param ConnectionOwnerGuard $ownerGuard
+     * @param ConnectionStatus $connectionStatus
      */
     public function __construct(
         Context $context,
         private readonly TokenRepository $tokenRepository,
-        private readonly ConnectionOwnerGuard $ownerGuard
+        private readonly ConnectionOwnerGuard $ownerGuard,
+        private readonly ConnectionStatus $connectionStatus
     ) {
         parent::__construct($context);
     }
@@ -65,6 +68,13 @@ class Revoke extends Action implements HttpPostActionInterface
                 $this->messageManager->addErrorMessage((string) __(
                     'Connection #%1 was renewed or revoked after the list was loaded. Reload the list and revoke'
                     . ' the connection\'s current entry.',
+                    $id
+                ));
+                return $redirect->setPath('*/*/index');
+            }
+            if ($this->connectionStatus->isEnded($token)) {
+                $this->messageManager->addErrorMessage((string) __(
+                    'Connection #%1 has already expired and cannot be used. Nothing was revoked.',
                     $id
                 ));
                 return $redirect->setPath('*/*/index');

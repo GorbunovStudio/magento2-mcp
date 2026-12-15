@@ -72,10 +72,10 @@ class TokenActions extends Column
 
             $actions = [];
 
-            // The status column replaces `revoked_at` with its badge and leaves `is_revoked` behind.
+            // The status column replaces `revoked_at` with its badge and leaves `is_ended` behind.
             $revokedAt = $item['revoked_at'] ?? null;
-            $isRevoked = $item['is_revoked'] ?? (is_string($revokedAt) && $revokedAt !== '');
-            if (!$isRevoked) {
+            $isEnded = $item['is_ended'] ?? (is_string($revokedAt) && $revokedAt !== '');
+            if (!$isEnded) {
                 $actions['revoke'] = [
                     'href' => $this->urlBuilder->getUrl(self::URL_REVOKE, ['id' => $id]),
                     'label' => __('Revoke'),
