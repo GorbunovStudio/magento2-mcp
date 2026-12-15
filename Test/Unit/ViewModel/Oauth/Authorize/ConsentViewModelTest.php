@@ -49,14 +49,6 @@ class ConsentViewModelTest extends TestCase
         self::assertTrue($leaves['Mod::config_get']['state']['disabled']);
     }
 
-    public function testGroupWithNoSelectableToolIsNotSelectable(): void
-    {
-        /** @var array<int, array{state: array<string, bool>}> $tree */
-        $tree = $this->tree(served: ['Mod::config_get'], grantable: []);
-
-        self::assertTrue($tree[0]['state']['disabled']);
-    }
-
     /**
      * @param array<int, string> $served ACL ids of the served tools.
      * @param array<int, string> $grantable ACL ids the role may be granted.

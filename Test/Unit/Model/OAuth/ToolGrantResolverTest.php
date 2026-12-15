@@ -278,59 +278,6 @@ class ToolGrantResolverTest extends TestCase
         self::assertSame(['system.config.get'], $holder->intersect($clientCap, ['system.config.get'], $admin));
     }
 
-    /**
-     * @return array<string, array{string, bool, array<int, string>, array<int, string>|null, string|null}>
-     */
-    public static function consentProvider(): array
-    {
-        return [
-            'all tools, wildcard client, changes' => ['all', true, [], ['*'], 'mcp:read mcp:write'],
-            'all tools, wildcard client, read only' => ['all', false, [], ['*'], 'mcp:read'],
-            'all tools ignores ticks' => ['all', true, ['system.whoami'], ['*'], 'mcp:read mcp:write'],
-            'selection, changes' => ['selected', true, ['system.whoami'], ['system.whoami'], 'mcp:read mcp:write'],
-            'selection with a write tool, read only' => [
-                'selected',
-                false,
-                ['system.whoami', 'sales.order.cancel'],
-                ['system.whoami', 'sales.order.cancel'],
-                'mcp:read',
-            ],
-            'empty selection' => ['selected', true, [], null, null],
-        ];
-    }
-
-    /**
-     * @param string $choice
-     * @param bool $allowChanges
-     * @param array<int, string> $ticked
-     * @param array<int, string>|null $expectedTools
-     * @param string|null $expectedScope
-     * @return void
-     */
-    #[DataProvider('consentProvider')]
-    public function testResolveConsentRecordsToolsAndChangesChoice(
-        string $choice,
-        bool $allowChanges,
-        array $ticked,
-        ?array $expectedTools,
-        ?string $expectedScope
-    ): void {
-        $registry = $this->buildRegistry([
-            'system.whoami' => [WriteMode::READ, 'Mod::whoami'],
-            'sales.order.cancel' => [WriteMode::WRITE, 'Mod::order_cancel'],
-        ]);
-        $acl = $this->createMock(AclChecker::class);
-        $acl->method('isAllowed')->willReturn(true);
-        $resolver = $this->resolver($registry, $acl);
-
-        $grant = $resolver->resolveConsent(['*'], $choice, $ticked, $allowChanges, $this->createMock(User::class));
-
-        self::assertSame(
-            $expectedTools === null ? null : ['tools' => $expectedTools, 'scope' => $expectedScope],
-            $grant
-        );
-    }
-
     public function testAllToolsOfAClientLimitedToAListIsThatListWhereServedAndAllowed(): void
     {
         $registry = $this->buildRegistry([

@@ -78,6 +78,12 @@ class AuthorizeTest extends TestCase
                 ['*'],
                 'mcp:read mcp:write',
             ],
+            'all tools ignores ticks' => [
+                $post(['tool_choice' => 'all', 'allow_changes' => '1', 'resource' => ['Mod::whoami']]),
+                ['*'],
+                ['*'],
+                'mcp:read mcp:write',
+            ],
             'all tools, read only' => [
                 $post(['tool_choice' => 'all']),
                 ['*'],

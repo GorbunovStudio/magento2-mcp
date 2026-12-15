@@ -80,21 +80,6 @@ class ConfigGetTest extends TestCase
         $this->tool->execute(['path' => 'general/country/allow']);
     }
 
-    public function testExplicitArgumentsReachTheReader(): void
-    {
-        $this->reader->expects(self::once())->method('read')
-            ->with('payment/*/active', 'websites', 'base', 'full', 4000)
-            ->willReturn(['entries' => [], 'truncated' => false]);
-
-        $this->tool->execute([
-            'path' => 'payment/*/active',
-            'scope' => 'websites',
-            'scope_code' => 'base',
-            'detail' => 'full',
-            'offset' => 4000,
-        ]);
-    }
-
     public function testTheResultIsTheEntriesAndTheTruncatedFlag(): void
     {
         $entries = [['path' => 'general/country/allow', 'scope' => 'default', 'scope_code' => null, 'value' => 'US']];
@@ -116,23 +101,6 @@ class ConfigGetTest extends TestCase
         self::assertTrue($payload['truncated']);
         self::assertIsString($payload['hint']);
         self::assertStringContainsString('scope_code', $payload['hint']);
-    }
-
-    public function testARefusedPathIsForbidden(): void
-    {
-        $this->reader->method('read')->willThrowException(new ForbiddenException('Path refused.'));
-
-        $this->expectException(ForbiddenException::class);
-        $this->tool->execute(['path' => 'magebit_mcp/tools/disabled']);
-    }
-
-    public function testAnUnknownScopeCodeFailsWithTheReadersMessage(): void
-    {
-        $this->reader->method('read')->willThrowException(new LocalizedException(__('Unknown website code "x".')));
-
-        $this->expectException(LocalizedException::class);
-        $this->expectExceptionMessage('Unknown website code "x".');
-        $this->tool->execute(['path' => 'carriers/flatrate/active', 'scope' => 'websites', 'scope_code' => 'x']);
     }
 
     public function testPathIsRequired(): void

@@ -145,31 +145,10 @@ class ConsentViewModel implements ArgumentInterface
                     continue;
                 }
                 $node['children'] = $children;
-                if (str_starts_with($id, 'mcp_group_')) {
-                    $node['state'] = array_merge(
-                        isset($node['state']) && is_array($node['state']) ? $node['state'] : [],
-                        ['disabled' => !$this->hasEnabledChild($children)]
-                    );
-                }
             }
             $kept[] = $node;
         }
         return $kept;
-    }
-
-    /**
-     * @param array<int, array<string, mixed>> $children
-     * @return bool
-     */
-    private function hasEnabledChild(array $children): bool
-    {
-        foreach ($children as $child) {
-            $state = $child['state'] ?? null;
-            if (is_array($state) && empty($state['disabled'])) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /**
