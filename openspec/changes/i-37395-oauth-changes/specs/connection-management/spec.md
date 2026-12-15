@@ -7,11 +7,15 @@ Defines who sees and revokes which MCP connections on the Admin's MCP Connection
 ## ADDED Requirements
 
 ### Requirement: Own connections for users who may connect
-The MCP Connections page, its menu entry under System > MCP, its single Revoke action and its mass Revoke action SHALL be available to Admin users whose role has the connect permission ("MCP OAuth — Approve Client Access"). For a user whose role lacks the MCP Connections permission, the page SHALL list only their own connections, and the revoke actions SHALL act only on their own connections.
+The MCP Connections page, its menu entry under System > MCP, its single Revoke action and its mass Revoke action SHALL be available to Admin users whose role has the connect permission ("MCP OAuth — Approve Client Access"). For a user whose role lacks the MCP Connections permission, the page SHALL list only their own connections that are not revoked, and the revoke actions SHALL act only on their own connections.
 
 #### Scenario: User with the connect permission only
 - **WHEN** an Admin user whose role has the connect permission but not MCP Connections opens System > MCP > Connections
-- **THEN** the grid lists only connections of that user, with their status
+- **THEN** the grid lists only connections of that user that are not revoked, with their status
+
+#### Scenario: Renewed rows do not pile up
+- **WHEN** such a user's client has renewed its connection several times and the user opens the page
+- **THEN** the grid lists the connection's current entry and none of the entries the renewals revoked, so each of the user's live connections appears once
 
 #### Scenario: Revoke request for someone else's connection
 - **WHEN** such a user sends a single or mass revoke request naming another Admin user's connection
@@ -22,7 +26,7 @@ The MCP Connections page, its menu entry under System > MCP, its single Revoke a
 - **THEN** Magento shows its access-denied page and the menu does not offer the page
 
 ### Requirement: All connections for grid users
-Admin users whose role has both the connect permission and the MCP Connections permission SHALL see and revoke every Admin user's connections on the page, as before. Creating, deleting and editing connections SHALL keep requiring the MCP Connections permission.
+Admin users whose role has both the connect permission and the MCP Connections permission SHALL see and revoke every Admin user's connections on the page, revoked ones included, as before. Creating, deleting and editing connections SHALL keep requiring the MCP Connections permission.
 
 #### Scenario: Administrator ends another user's access
 - **WHEN** an Admin user with both permissions revokes another Admin user's active connection
