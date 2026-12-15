@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Ui\Component\Listing\Column;
 
+use Magebit\Mcp\Model\Adminhtml\ConnectionOwnerGuard;
 use Magento\Framework\Escaper;
 use Magento\Framework\UrlInterface;
 use Magento\Framework\View\Element\UiComponent\ContextInterface;
@@ -16,7 +17,8 @@ use Magento\Ui\Component\Listing\Columns\Column;
 
 /**
  * Per-row Revoke / Delete actions for the token listing. Revoke is the safe
- * default (keeps `token_id` linkage on audit rows); Delete hard-removes.
+ * default (keeps `token_id` linkage on audit rows); Delete hard-removes and is offered only to users who hold
+ * the MCP Connections permission.
  */
 class TokenActions extends Column
 {
@@ -28,6 +30,7 @@ class TokenActions extends Column
      * @param UiComponentFactory $uiComponentFactory
      * @param UrlInterface $urlBuilder
      * @param Escaper $escaper
+     * @param ConnectionOwnerGuard $ownerGuard
      * @param array<string, mixed> $components
      * @param array<string, mixed> $data
      */
@@ -36,6 +39,7 @@ class TokenActions extends Column
         UiComponentFactory $uiComponentFactory,
         private readonly UrlInterface $urlBuilder,
         private readonly Escaper $escaper,
+        private readonly ConnectionOwnerGuard $ownerGuard,
         array $components = [],
         array $data = []
     ) {
@@ -53,6 +57,7 @@ class TokenActions extends Column
         }
 
         $name = $this->getName();
+        $mayDelete = $this->ownerGuard->ownOnlyUserId() === null;
 
         foreach ($dataSource['data']['items'] as &$item) {
             $rawId = $item['id'] ?? null;
@@ -67,8 +72,10 @@ class TokenActions extends Column
 
             $actions = [];
 
+            // The status column replaces `revoked_at` with its badge and leaves `is_revoked` behind.
             $revokedAt = $item['revoked_at'] ?? null;
-            if (!is_string($revokedAt) || $revokedAt === '') {
+            $isRevoked = $item['is_revoked'] ?? (is_string($revokedAt) && $revokedAt !== '');
+            if (!$isRevoked) {
                 $actions['revoke'] = [
                     'href' => $this->urlBuilder->getUrl(self::URL_REVOKE, ['id' => $id]),
                     'label' => __('Revoke'),
@@ -82,18 +89,20 @@ class TokenActions extends Column
                 ];
             }
 
-            $actions['delete'] = [
-                'href' => $this->urlBuilder->getUrl(self::URL_DELETE, ['id' => $id]),
-                'label' => __('Delete'),
-                'confirm' => [
-                    'title' => __('Delete "%1"', $label),
-                    'message' => __(
-                        'Deletes the row entirely. Audit log rows already written keep their '
-                        . 'data but lose their token_id linkage. Prefer Revoke unless cleaning up.'
-                    ),
-                ],
-                'post' => true,
-            ];
+            if ($mayDelete) {
+                $actions['delete'] = [
+                    'href' => $this->urlBuilder->getUrl(self::URL_DELETE, ['id' => $id]),
+                    'label' => __('Delete'),
+                    'confirm' => [
+                        'title' => __('Delete "%1"', $label),
+                        'message' => __(
+                            'Deletes the row entirely. Audit log rows already written keep their '
+                            . 'data but lose their token_id linkage. Prefer Revoke unless cleaning up.'
+                        ),
+                    ],
+                    'post' => true,
+                ];
+            }
 
             $item[$name] = $actions;
         }

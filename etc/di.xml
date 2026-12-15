@@ -194,6 +194,9 @@
                 Magebit\Mcp\Model\ResourceModel\Token
             </argument>
             <argument name="identifierName" xsi:type="string">id</argument>
+            <!-- Optional constructor arguments are not injected by type, so the guard that limits a user
+                 without the MCP Connections permission to their own connections is named here. -->
+            <argument name="ownerGuard" xsi:type="object">Magebit\Mcp\Model\Adminhtml\ConnectionOwnerGuard</argument>
         </arguments>
     </virtualType>
 

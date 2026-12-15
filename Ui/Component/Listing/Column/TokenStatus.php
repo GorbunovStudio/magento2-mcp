@@ -54,6 +54,8 @@ class TokenStatus extends Column
 
         foreach ($dataSource['data']['items'] as &$item) {
             [$severity, $label] = $this->classify($item, $now);
+            // This column replaces `revoked_at` with its badge; the row actions read the flag instead.
+            $item['is_revoked'] = $severity === 'critical';
             $item[$name] = sprintf(
                 '<span class="grid-severity-%s"><span>%s</span></span>',
                 $this->escaper->escapeHtmlAttr($severity),

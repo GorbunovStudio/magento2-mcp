@@ -13,6 +13,7 @@
         </deps>
         <buttons>
             <button name="add">
+                <aclResource>Magebit_Mcp::mcp_tokens</aclResource>
                 <url path="magebit_mcp/token/new"/>
                 <class>primary</class>
                 <label translate="true">New Connection</label>
@@ -26,7 +27,7 @@
             </storageConfig>
             <updateUrl path="mui/index/render"/>
         </settings>
-        <aclResource>Magebit_Mcp::mcp_tokens</aclResource>
+        <aclResource>Magebit_Mcp::mcp_oauth_authorize</aclResource>
         <dataProvider name="magebit_mcp_token_listing_data_source"
                       class="Magento\Framework\View\Element\UiComponent\DataProvider\DataProvider">
             <settings>

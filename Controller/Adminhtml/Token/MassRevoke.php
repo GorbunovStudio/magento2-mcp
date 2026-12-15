@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Controller\Adminhtml\Token;
 
+use Magebit\Mcp\Model\Adminhtml\ConnectionOwnerGuard;
 use Magebit\Mcp\Model\ResourceModel\Token\CollectionFactory;
 use Magebit\Mcp\Model\Token;
 use Magebit\Mcp\Model\TokenRepository;
@@ -20,24 +21,26 @@ use Magento\Ui\Component\MassAction\Filter;
 use Throwable;
 
 /**
- * Bulk variant of {@see Revoke}; revoke is idempotent so re-revoking selected
- * already-revoked rows is safe.
+ * Bulk variant of {@see Revoke}: rows that were already revoked are left out of the count and reported once, and a
+ * user without the MCP Connections permission revokes only their own connections.
  */
 class MassRevoke extends Action implements HttpPostActionInterface
 {
-    public const ADMIN_RESOURCE = 'Magebit_Mcp::mcp_tokens';
+    public const ADMIN_RESOURCE = 'Magebit_Mcp::mcp_oauth_authorize';
 
     /**
      * @param Context $context
      * @param Filter $filter
      * @param CollectionFactory $collectionFactory
      * @param TokenRepository $tokenRepository
+     * @param ConnectionOwnerGuard $ownerGuard
      */
     public function __construct(
         Context $context,
         private readonly Filter $filter,
         private readonly CollectionFactory $collectionFactory,
-        private readonly TokenRepository $tokenRepository
+        private readonly TokenRepository $tokenRepository,
+        private readonly ConnectionOwnerGuard $ownerGuard
     ) {
         parent::__construct($context);
     }
@@ -51,19 +54,29 @@ class MassRevoke extends Action implements HttpPostActionInterface
         $redirect = $this->resultFactory->create(ResultFactory::TYPE_REDIRECT);
 
         try {
-            $collection = $this->filter->getCollection($this->collectionFactory->create());
+            $collection = $this->collectionFactory->create();
+            $ownUserId = $this->ownerGuard->ownOnlyUserId();
+            if ($ownUserId !== null) {
+                $collection->addFieldToFilter('admin_user_id', ['eq' => $ownUserId]);
+            }
+            $collection = $this->filter->getCollection($collection);
         } catch (Throwable $e) {
             $this->messageManager->addErrorMessage((string) __('Invalid selection filter.'));
             return $redirect->setPath('*/*/index');
         }
 
         $revoked = 0;
+        $skipped = 0;
         foreach ($collection->getItems() as $token) {
             if (!$token instanceof Token) {
                 continue;
             }
             $id = $token->getId();
             if ($id === null) {
+                continue;
+            }
+            if ($token->isRevoked()) {
+                $skipped++;
                 continue;
             }
             try {
@@ -80,6 +93,13 @@ class MassRevoke extends Action implements HttpPostActionInterface
             $this->messageManager->addSuccessMessage(
                 (string) __('Revoked %1 connection(s).', $revoked)
             );
+        }
+
+        if ($skipped > 0) {
+            $this->messageManager->addNoticeMessage((string) __(
+                'Some selected connections were renewed or already revoked after the list was loaded. Reload the'
+                . ' list and revoke their current entries.'
+            ));
         }
 
         return $redirect->setPath('*/*/index');
