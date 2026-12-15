@@ -81,6 +81,8 @@ The grid is reused rather than a second page built:
 
 ### `system.config.get` reads groups, scopes and levels
 
+The reading lives in a service, `Model/Config/ConfigReader`, and `ConfigGet` is a thin tool on it. The consuming store builds named settings reads on the same service, so path expansion, scopes, secrets, option labels and caps behave the same everywhere. The service takes a path, scope, scope code, level and offset, and returns the entries with the `truncated` flag; a second method returns the section resources a path needs, or null when the read must be refused. Both are public and covered by the fork's tests.
+
 - **Paths.** `ConfigGet` expands `path` against the keys of `Structure::getFieldPaths()`, through the `AdminhtmlLazy` structure it already uses: a field path must be a key, a group path takes the keys under it, and `section/*/field` takes the keys with that section and last segment. A path under a blocked prefix (`magebit_mcp`) is refused as now.
 - **Permissions.** `getContextualAclResources()` returns the union of `ConfigReadAcl::resourcesFor()` over the expanded paths, and `[]` when the arguments are malformed or a path has no resource; `execute()` then refuses with `ForbiddenException`, so every `[]` is backed by a refusal.
 - **Secrets.** For a path where `SensitiveFieldGuard::rejectionFor()` gives a type, encrypted-backend or keyword reason, the entry carries `is_set` instead of a value. A blocked-prefix or non-field path is refused as before.
