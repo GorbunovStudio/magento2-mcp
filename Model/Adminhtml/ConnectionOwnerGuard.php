@@ -26,6 +26,7 @@ use Magento\User\Model\User;
 class ConnectionOwnerGuard
 {
     public const OTHER_ADMINS_RESOURCE = 'Magebit_Mcp::mcp_tokens_other_admins';
+    public const ALL_CONNECTIONS_RESOURCE = 'Magebit_Mcp::mcp_tokens';
 
     /**
      * @param Session $authSession
@@ -54,6 +55,21 @@ class ConnectionOwnerGuard
         }
         $id = $user->getId();
         return is_scalar($id) && (int) $id > 0 ? (int) $id : null;
+    }
+
+    /**
+     * The admin user whose connections the Connections page is limited to: the signed-in user's id when the role
+     * lacks the MCP Connections permission, null when it may see everyone's. Without a signed-in user the id is 0,
+     * which no connection has.
+     *
+     * @return int|null
+     */
+    public function ownOnlyUserId(): ?int
+    {
+        if ($this->authorization->isAllowed(self::ALL_CONNECTIONS_RESOURCE)) {
+            return null;
+        }
+        return $this->currentUserId() ?? 0;
     }
 
     /**

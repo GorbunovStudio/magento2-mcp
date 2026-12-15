@@ -14,7 +14,7 @@
              sortOrder="10"
              parent="Magebit_Mcp::mcp"
              action="magebit_mcp/token/index"
-             resource="Magebit_Mcp::mcp_tokens"/>
+             resource="Magebit_Mcp::mcp_oauth_authorize"/>
         <add id="Magebit_Mcp::mcp_oauth_clients"
              title="OAuth Clients"
              module="Magebit_Mcp"

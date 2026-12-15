@@ -120,7 +120,15 @@ class Save extends Action implements HttpPostActionInterface
             return $this->handleUpdate($redirect, $editingId, $name, $redirectUris, $allowedTools, $auth, $raw);
         }
 
-        return $this->handleCreate($redirect, $name, $redirectUris, $allowedTools, $auth, $raw);
+        return $this->handleCreate(
+            $redirect,
+            $name,
+            $redirectUris,
+            $allowedTools,
+            $auth,
+            $raw,
+            ($raw['client_type'] ?? null) === 'public'
+        );
     }
 
     /**
@@ -210,6 +218,7 @@ class Save extends Action implements HttpPostActionInterface
      * @param array<int, string> $allowedTools
      * @param AuthorizationOptions $auth
      * @param array<string, mixed> $raw
+     * @param bool $isPublic The client gets no secret and authenticates by its client ID alone.
      * @return ResultInterface
      */
     private function handleCreate(
@@ -218,10 +227,11 @@ class Save extends Action implements HttpPostActionInterface
         array $redirectUris,
         array $allowedTools,
         AuthorizationOptions $auth,
-        array $raw
+        array $raw,
+        bool $isPublic
     ): ResultInterface {
         try {
-            $issued = $this->issuer->issue($name, $redirectUris, $allowedTools, $auth);
+            $issued = $this->issuer->issue($name, $redirectUris, $allowedTools, $auth, $isPublic);
         } catch (InvalidArgumentException $e) {
             $this->preserveFormData($raw, $allowedTools);
             $this->messageManager->addErrorMessage($e->getMessage());
@@ -370,6 +380,7 @@ class Save extends Action implements HttpPostActionInterface
                 ? $raw['allowed_admin_role_ids']
                 : [],
             'disabled' => $raw['disabled'] ?? '0',
+            'client_type' => ($raw['client_type'] ?? null) === 'public' ? 'public' : 'secret',
         ]);
     }
 

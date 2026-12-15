@@ -9,13 +9,9 @@ declare(strict_types=1);
 namespace Magebit\Mcp\Test\Unit\Tool\System;
 
 use Magebit\Mcp\Exception\ForbiddenException;
-use Magebit\Mcp\Model\Config\ConfigReadAcl;
-use Magebit\Mcp\Model\Config\SensitiveFieldGuard;
+use Magebit\Mcp\Model\Config\ConfigReader;
 use Magebit\Mcp\Tool\System\ConfigGet;
-use Magento\Config\Model\Config\Structure;
-use Magento\Config\Model\Config\Structure\Element\Field;
-use Magento\Config\Model\Config\Structure\Element\Group;
-use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\Exception\LocalizedException;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -23,40 +19,17 @@ use RuntimeException;
 class ConfigGetTest extends TestCase
 {
     /**
-     * @phpstan-var ScopeConfigInterface&MockObject
+     * @phpstan-var ConfigReader&MockObject
      */
     // phpcs:ignore Magento2.Commenting.ClassPropertyPHPDocFormatting
-    private ScopeConfigInterface&MockObject $scopeConfig;
-
-    /**
-     * @phpstan-var Structure&MockObject
-     */
-    // phpcs:ignore Magento2.Commenting.ClassPropertyPHPDocFormatting
-    private Structure&MockObject $configStructure;
-
-    /**
-     * @phpstan-var ConfigReadAcl&MockObject
-     */
-    // phpcs:ignore Magento2.Commenting.ClassPropertyPHPDocFormatting
-    private ConfigReadAcl&MockObject $readAcl;
+    private ConfigReader&MockObject $reader;
 
     private ConfigGet $tool;
 
     protected function setUp(): void
     {
-        $this->scopeConfig = $this->createMock(ScopeConfigInterface::class);
-        $this->configStructure = $this->createMock(Structure::class);
-        $this->readAcl = $this->createMock(ConfigReadAcl::class);
-        $this->readAcl->method('resourcesFor')->willReturnCallback(
-            static fn (string $path): ?array => str_starts_with($path, 'undeclared/')
-                ? null
-                : ['Magento_Config::config_general']
-        );
-        $this->tool = new ConfigGet(
-            $this->scopeConfig,
-            new SensitiveFieldGuard($this->configStructure),
-            $this->readAcl
-        );
+        $this->reader = $this->createMock(ConfigReader::class);
+        $this->tool = new ConfigGet($this->reader);
     }
 
     public function testReadingNeedsTheConfigurationPermission(): void
@@ -64,16 +37,21 @@ class ConfigGetTest extends TestCase
         self::assertSame('Magento_Config::config', $this->tool->getUnderlyingAclResource());
     }
 
-    public function testReadingNeedsTheResourceOfTheDeclaringSection(): void
+    public function testReadingNeedsTheResourcesTheReaderNamesForThePath(): void
     {
+        $this->reader->method('resourcesFor')->with('carriers/*/active')
+            ->willReturn(['Magento_Shipping::carriers']);
+
         self::assertSame(
-            ['Magento_Config::config_general'],
-            $this->tool->getContextualAclResources(['path' => 'general/store_information/name'])
+            ['Magento_Shipping::carriers'],
+            $this->tool->getContextualAclResources(['path' => 'carriers/*/active'])
         );
     }
 
-    public function testMalformedArgumentsResolveToNoContextualResources(): void
+    public function testMalformedArgumentsAndRefusedPathsResolveToNoContextualResources(): void
     {
+        $this->reader->method('resourcesFor')->willReturn(null);
+
         self::assertSame([], $this->tool->getContextualAclResources(['path' => ['not', 'a', 'string']]));
         self::assertSame([], $this->tool->getContextualAclResources([]));
         self::assertSame([], $this->tool->getContextualAclResources(['path' => 'undeclared/x/y']));
@@ -85,160 +63,79 @@ class ConfigGetTest extends TestCase
      *
      * @return void
      */
-    public function testAnErrorResolvingTheSectionPermissionIsNotSwallowed(): void
+    public function testAnErrorResolvingThePermissionIsNotSwallowed(): void
     {
-        $this->configStructure->method('getFieldPaths')->willThrowException(new RuntimeException('structure'));
-        $tool = new ConfigGet(
-            $this->scopeConfig,
-            new SensitiveFieldGuard($this->configStructure),
-            new ConfigReadAcl($this->configStructure)
-        );
+        $this->reader->method('resourcesFor')->willThrowException(new RuntimeException('structure'));
 
         $this->expectException(RuntimeException::class);
-        $tool->getContextualAclResources(['path' => 'general/store_information/name']);
+        $this->tool->getContextualAclResources(['path' => 'general/store_information/name']);
     }
 
-    /**
-     * @return void
-     */
-    public function testNoValueIsReadWhenTheSectionPermissionCannotBeResolved(): void
+    public function testArgumentsReachTheReaderWithDefaults(): void
     {
-        $this->configStructure->method('getFieldPaths')->willThrowException(new RuntimeException('structure'));
-        $this->configStructure->method('getElementByConfigPath')->willReturn($this->createMock(Field::class));
-        $this->scopeConfig->expects(self::never())->method('getValue');
-        $tool = new ConfigGet(
-            $this->scopeConfig,
-            new SensitiveFieldGuard($this->configStructure),
-            new ConfigReadAcl($this->configStructure)
-        );
+        $this->reader->expects(self::once())->method('read')
+            ->with('general/country/allow', 'default', null, 'summary', 0)
+            ->willReturn(['entries' => [], 'truncated' => false]);
 
-        $this->expectException(RuntimeException::class);
-        $tool->execute(['path' => 'general/store_information/name']);
+        $this->tool->execute(['path' => 'general/country/allow']);
     }
 
-    public function testUndeclaredPathIsRefused(): void
+    public function testTheResultIsTheEntriesAndTheTruncatedFlag(): void
     {
-        $this->configStructure->method('getElementByConfigPath')->willReturn(null);
-        $this->scopeConfig->expects(self::never())->method('getValue');
+        $entries = [['path' => 'general/country/allow', 'scope' => 'default', 'scope_code' => null, 'value' => 'US']];
+        $this->reader->method('read')->willReturn(['entries' => $entries, 'truncated' => false]);
 
-        $this->expectException(ForbiddenException::class);
-        $this->tool->execute(['path' => 'undeclared/general/threshold']);
+        $result = $this->tool->execute(['path' => 'general/country/allow']);
+
+        self::assertSame(['entries' => $entries, 'truncated' => false], $this->decode($result->getContent()));
+        self::assertSame('general/country/allow', $result->getAuditSummary()['path']);
+        self::assertSame(1, $result->getAuditSummary()['entries']);
     }
 
-    public function testGroupPathIsRejected(): void
+    public function testATruncatedResultSaysHowToNarrowTheRequest(): void
     {
-        // A 3-segment path that resolves to a Group (rather than a Field) must
-        // be refused — otherwise `ScopeConfigInterface::getValue()` would
-        // return the entire group sub-tree, bypassing per-field sensitivity
-        // checks and leaking sibling secrets (CVE-class info disclosure).
-        $group = $this->createMock(Group::class);
-        $this->configStructure
-            ->expects(self::once())
-            ->method('getElementByConfigPath')
-            ->with('payment/braintree/anything')
-            ->willReturn($group);
-        $this->scopeConfig->expects(self::never())->method('getValue');
+        $this->reader->method('read')->willReturn(['entries' => [], 'truncated' => true]);
 
-        $result = $this->tool->execute(['path' => 'payment/braintree/anything']);
+        $payload = $this->decode($this->tool->execute(['path' => 'payment/*/active', 'scope' => 'websites'])->getContent());
 
-        $audit = $result->getAuditSummary();
-        self::assertTrue($audit['forbidden']);
-        self::assertSame('non_field_path', $audit['reason']);
+        self::assertTrue($payload['truncated']);
+        self::assertIsString($payload['hint']);
+        self::assertStringContainsString('scope_code', $payload['hint']);
     }
 
-    public function testEncryptedFieldIsRejected(): void
+    public function testPathIsRequired(): void
     {
-        $field = $this->createMock(Field::class);
-        $field->method('getType')->willReturn('text');
-        $field->method('getAttribute')
-            ->with('backend_model')
-            ->willReturn(\Magento\Config\Model\Config\Backend\Encrypted::class);
-        $this->configStructure
-            ->method('getElementByConfigPath')
-            ->willReturn($field);
-        $this->scopeConfig->expects(self::never())->method('getValue');
+        $this->reader->expects(self::never())->method('read');
 
-        $result = $this->tool->execute(['path' => 'payment/braintree/sandbox_private_key']);
-
-        $audit = $result->getAuditSummary();
-        self::assertTrue($audit['forbidden']);
-        self::assertSame('encrypted_backend_model', $audit['reason']);
+        $this->expectException(LocalizedException::class);
+        $this->tool->execute([]);
     }
 
-    public function testKeywordBlockedPath(): void
+    public function testSchemaAcceptsTheThreePathFormsAndTheLevelArguments(): void
     {
-        $this->configStructure
-            ->method('getElementByConfigPath')
-            ->willReturn(null);
-        $this->scopeConfig->expects(self::never())->method('getValue');
+        /** @var array{required: array<int, string>, properties: array<string, array<string, mixed>>} $schema */
+        $schema = $this->tool->getInputSchema();
 
-        $result = $this->tool->execute(['path' => 'custom/api/api_key']);
-
-        $audit = $result->getAuditSummary();
-        self::assertTrue($audit['forbidden']);
-        self::assertSame('path_keyword_blocked', $audit['reason']);
-    }
-
-    public function testRegularFieldPathReturnsValue(): void
-    {
-        $field = $this->createMock(Field::class);
-        $field->method('getType')->willReturn('text');
-        $field->method('getAttribute')
-            ->with('backend_model')
-            ->willReturn(null);
-        $this->configStructure
-            ->method('getElementByConfigPath')
-            ->willReturn($field);
-        $this->scopeConfig
-            ->expects(self::once())
-            ->method('getValue')
-            ->with('general/store_information/name', 'default', null)
-            ->willReturn('Acme Storefront');
-
-        $result = $this->tool->execute(['path' => 'general/store_information/name']);
-
-        $audit = $result->getAuditSummary();
-        self::assertArrayNotHasKey('forbidden', $audit);
-        self::assertSame('general/store_information/name', $audit['path']);
-
-        $decoded = $this->decodeContent($result->getContent());
-        self::assertFalse($decoded['forbidden']);
-        self::assertSame('Acme Storefront', $decoded['value']);
-    }
-
-    public function testArrayResultIsRefused(): void
-    {
-        // Backstop for the group-bypass: even if `getElementByConfigPath`
-        // returns null (path has no system.xml entry), ScopeConfig may still
-        // hand back an associative sub-tree from cached config — that must
-        // not leak.
-        $this->configStructure
-            ->method('getElementByConfigPath')
-            ->willReturn(null);
-        $this->scopeConfig
-            ->method('getValue')
-            ->willReturn([
-                'sandbox_private_key' => 'SECRET',
-                'environment' => 'sandbox',
-            ]);
-
-        $result = $this->tool->execute(['path' => 'payment/custom/sandbox']);
-
-        $audit = $result->getAuditSummary();
-        self::assertTrue($audit['forbidden']);
-        self::assertSame('non_leaf_value', $audit['reason']);
-        $decoded = $this->decodeContent($result->getContent());
-        self::assertTrue($decoded['forbidden']);
-        self::assertNull($decoded['value']);
+        self::assertSame(['path'], $schema['required']);
+        self::assertSame(['path', 'scope', 'scope_code', 'detail', 'offset'], array_keys($schema['properties']));
+        $patternSource = $schema['properties']['path']['pattern'];
+        self::assertIsString($patternSource);
+        $pattern = '#' . $patternSource . '#';
+        foreach (['general/country/allow', 'carriers/flatrate', 'payment/*/active'] as $path) {
+            self::assertSame(1, preg_match($pattern, $path), $path);
+        }
+        self::assertSame(0, preg_match($pattern, 'payment'));
+        self::assertSame(0, preg_match($pattern, 'payment/../active'));
+        self::assertSame(['summary', 'full'], $schema['properties']['detail']['enum']);
+        self::assertSame(0, $schema['properties']['offset']['minimum']);
     }
 
     /**
      * @param array<int, array<string, mixed>> $content
      * @return array<string, mixed>
      */
-    private function decodeContent(array $content): array
+    private function decode(array $content): array
     {
-        self::assertArrayHasKey(0, $content);
         $text = $content[0]['text'] ?? null;
         self::assertIsString($text);
         $decoded = json_decode($text, true);

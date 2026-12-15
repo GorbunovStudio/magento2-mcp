@@ -23,6 +23,7 @@ use Magebit\Mcp\Model\JsonRpc\Response as RpcResponse;
 use Magebit\Mcp\Model\Url\PublicUrlBuilder;
 use Magebit\Mcp\Model\Validator\OriginValidator;
 use Magebit\Mcp\Model\Validator\ProtocolVersionValidator;
+use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\App\CsrfAwareActionInterface;
 use Magento\Framework\App\Request\Http as HttpRequest;
@@ -35,7 +36,7 @@ use Magento\Framework\App\ResponseInterface;
  * Single HTTP endpoint for the Magebit MCP server, reached as `POST /mcp`.
  * The full per-request pipeline is documented in CLAUDE.md.
  */
-class Index implements HttpPostActionInterface, CsrfAwareActionInterface
+class Index implements HttpPostActionInterface, HttpGetActionInterface, CsrfAwareActionInterface
 {
     /**
      * Discovery probes newer MCP clients send on connect before falling back to `initialize`.
@@ -74,6 +75,14 @@ class Index implements HttpPostActionInterface, CsrfAwareActionInterface
      */
     public function execute(): ResponseInterface
     {
+        if (strtoupper((string) $this->request->getMethod()) === 'GET') {
+            // No SSE stream is offered; Streamable HTTP clients probe for one with GET.
+            $this->response->setHttpResponseCode(405);
+            $this->response->setHeader('Allow', 'POST', true);
+            $this->response->setBody('');
+            return $this->response;
+        }
+
         $this->seedAuditEnvironment();
         $skipAudit = false;
 

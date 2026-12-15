@@ -14,6 +14,7 @@ use Magebit\Mcp\Model\Auth\AuthenticatedContextProvider;
 use Magebit\Mcp\Model\Config\ModuleConfig;
 use Magebit\Mcp\Model\Tool\WriteMode;
 use Magebit\Mcp\Tool\System\WhoAmI;
+use Magento\Authorization\Model\Role;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\User\Model\User;
 use PHPUnit\Framework\TestCase;
@@ -58,6 +59,11 @@ class WhoAmITest extends TestCase
         $adminUser->method('getEmail')->willReturn('john.doe@example.com');
         $adminUser->method('getFirstName')->willReturn('John');
         $adminUser->method('getLastName')->willReturn('Doe');
+        $role = $this->createMock(Role::class);
+        $role->method('getData')->willReturnCallback(
+            static fn (string $key): ?string => $key === 'role_name' ? 'Customer Service' : null
+        );
+        $adminUser->method('getRole')->willReturn($role);
         $this->contextProvider->set(new AuthenticatedContext($token, $adminUser));
 
         $config = $this->createMock(ModuleConfig::class);
@@ -71,6 +77,7 @@ class WhoAmITest extends TestCase
         self::assertSame('john.doe@example.com', $payload['email']);
         self::assertSame('John', $payload['firstname']);
         self::assertSame('Doe', $payload['lastname']);
+        self::assertSame('Customer Service', $payload['role']);
         self::assertSame('Claude Web', $payload['token_name']);
         self::assertTrue($payload['allow_writes']);
         self::assertTrue($payload['store_allow_writes']);
@@ -104,6 +111,7 @@ class WhoAmITest extends TestCase
         $adminUser->method('getEmail')->willReturn('operator@example.com');
         $adminUser->method('getFirstName')->willReturn(null);
         $adminUser->method('getLastName')->willReturn(null);
+        $adminUser->method('getRole')->willReturn($this->createMock(Role::class));
         $this->contextProvider->set(new AuthenticatedContext($token, $adminUser));
 
         $result = (new WhoAmI($this->contextProvider, $this->createMock(ModuleConfig::class)))

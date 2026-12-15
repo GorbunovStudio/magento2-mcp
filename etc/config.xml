@@ -43,6 +43,7 @@ https://www.perplexity.ai</allowed_origins>
                 <requests_per_minute>60</requests_per_minute>
             </rate_limiting>
             <oauth>
+                <allow_shared_connectors>1</allow_shared_connectors>
                 <auth_code_lifetime>60</auth_code_lifetime>
                 <access_token_lifetime>3600</access_token_lifetime>
                 <refresh_token_lifetime_days>30</refresh_token_lifetime_days>

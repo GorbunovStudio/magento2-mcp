@@ -38,6 +38,16 @@ class PresetTest extends TestCase
         ], $schema['properties']);
     }
 
+    public function testPaginationDeclaresCountOnlyWhenAsked(): void
+    {
+        $schema = Schema::object()
+            ->with(Pagination::maxPageSize(200, true))
+            ->toArray();
+
+        self::assertSame(['page', 'page_size', 'count_only'], array_keys($schema['properties']));
+        self::assertSame('boolean', $schema['properties']['count_only']['type']);
+    }
+
     public function testSortEmitsSortByAndSortDir(): void
     {
         $schema = Schema::object()

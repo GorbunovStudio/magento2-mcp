@@ -1,0 +1,39 @@
+schema: spec-driven
+
+context: |
+  This repository is GorbunovStudio's fork of magebitcom/magento2-mcp-module, used by the Budsies Magento store.
+  Keep the diff from upstream as small as the requirement allows: we rebase it on every upstream release.
+  Avoid unrelated refactoring and reformatting. General MCP behaviour the store needs (OAuth, consent,
+  connection management, the system tools, shared result limits) is changed here; store-specific tools and
+  configuration belong in the Budsies_Mcp module of the Magento repository.
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

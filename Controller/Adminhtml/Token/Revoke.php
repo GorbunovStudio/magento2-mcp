@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Controller\Adminhtml\Token;
 
+use Magebit\Mcp\Model\Adminhtml\ConnectionOwnerGuard;
+use Magebit\Mcp\Model\Adminhtml\ConnectionStatus;
 use Magebit\Mcp\Model\TokenRepository;
 use Magento\Backend\App\Action;
 use Magento\Backend\App\Action\Context;
@@ -18,19 +20,25 @@ use Magento\Framework\Exception\NoSuchEntityException;
 use Throwable;
 
 /**
- * POST `magebit_mcp/token/revoke/id/<n>` — idempotent; stamps `revoked_at`.
+ * POST `magebit_mcp/token/revoke/id/<n>` — stamps `revoked_at`. Confirms only a connection this action ended: a row
+ * that was already revoked (renewed by a refresh, or revoked meanwhile) is reported, not confirmed. A user without
+ * the MCP Connections permission revokes only their own connections.
  */
 class Revoke extends Action implements HttpPostActionInterface
 {
-    public const ADMIN_RESOURCE = 'Magebit_Mcp::mcp_tokens';
+    public const ADMIN_RESOURCE = 'Magebit_Mcp::mcp_oauth_authorize';
 
     /**
      * @param Context $context
      * @param TokenRepository $tokenRepository
+     * @param ConnectionOwnerGuard $ownerGuard
+     * @param ConnectionStatus $connectionStatus
      */
     public function __construct(
         Context $context,
-        private readonly TokenRepository $tokenRepository
+        private readonly TokenRepository $tokenRepository,
+        private readonly ConnectionOwnerGuard $ownerGuard,
+        private readonly ConnectionStatus $connectionStatus
     ) {
         parent::__construct($context);
     }
@@ -51,6 +59,26 @@ class Revoke extends Action implements HttpPostActionInterface
         $id = (int) $raw;
 
         try {
+            $token = $this->tokenRepository->getById($id);
+            $ownUserId = $this->ownerGuard->ownOnlyUserId();
+            if ($ownUserId !== null && $token->getAdminUserId() !== $ownUserId) {
+                throw new NoSuchEntityException(__('Connection #%1 not found.', $id));
+            }
+            if ($token->isRevoked()) {
+                $this->messageManager->addErrorMessage((string) __(
+                    'Connection #%1 was renewed or revoked after the list was loaded. Reload the list and revoke'
+                    . ' the connection\'s current entry.',
+                    $id
+                ));
+                return $redirect->setPath('*/*/index');
+            }
+            if ($this->connectionStatus->isEnded($token)) {
+                $this->messageManager->addErrorMessage((string) __(
+                    'Connection #%1 has already expired and cannot be used. Nothing was revoked.',
+                    $id
+                ));
+                return $redirect->setPath('*/*/index');
+            }
             $token = $this->tokenRepository->revoke($id);
         } catch (NoSuchEntityException) {
             $this->messageManager->addErrorMessage(

@@ -9,27 +9,102 @@ declare(strict_types=1);
 namespace Magebit\Mcp\Model\OAuth;
 
 use Magebit\Mcp\Api\Data\OAuth\ClientInterface;
+use Magebit\Mcp\Api\ToolInterface;
 use Magebit\Mcp\Api\ToolRegistryInterface;
+use Magebit\Mcp\Api\UnderlyingAclAwareInterface;
 use Magebit\Mcp\Exception\OAuthException;
 use Magebit\Mcp\Model\Acl\AclChecker;
+use Magebit\Mcp\Model\Tool\DisabledTools;
+use Magebit\Mcp\Model\Tool\ToolAvailability;
 use Magebit\Mcp\Model\Tool\WriteMode;
 use Magento\User\Model\User;
 
 /**
- * Reduces consent-time inputs (client cap ∩ admin role ∩ ticked tools) into the granted
- * tool list, the derived `allow_writes` flag, and the OAuth-protocol scope summary.
- * Pure — shared by the Adminhtml authorize controller and the OAuth Token controller.
+ * Reduces consent-time inputs (client cap ∩ served tools ∩ admin role ∩ the user's choices) into the granted
+ * tool list and the protocol scope. Shared by the Adminhtml authorize controller and the consent tree.
  */
 class ToolGrantResolver
 {
     /**
      * @param ToolRegistryInterface $toolRegistry
      * @param AclChecker $aclChecker
+     * @param DisabledTools $disabledTools
+     * @param ToolAvailability $toolAvailability
      */
     public function __construct(
         private readonly ToolRegistryInterface $toolRegistry,
-        private readonly AclChecker $aclChecker
+        private readonly AclChecker $aclChecker,
+        private readonly DisabledTools $disabledTools,
+        private readonly ToolAvailability $toolAvailability
     ) {
+    }
+
+    /**
+     * What the consent page records: the tools and the protocol scope for the authorization code.
+     * `all` grants the wildcard when the client allows every tool, else the client's tools the user may be granted;
+     * `selected` grants the ticked tools the same way. `mcp:write` follows the changes choice alone.
+     *
+     * @param array<int, string> $clientAllowedTools
+     * @param string $toolChoice `all` or `selected`
+     * @param array<int, string> $tickedTools
+     * @param bool $allowChanges
+     * @param User $admin
+     * @return array{tools: array<int, string>, scope: string}|null Null when no tool is granted.
+     */
+    public function resolveConsent(
+        array $clientAllowedTools,
+        string $toolChoice,
+        array $tickedTools,
+        bool $allowChanges,
+        User $admin
+    ): ?array {
+        if ($toolChoice === 'all' && self::isWildcard($clientAllowedTools)) {
+            $tools = [ClientInterface::ALLOW_ALL_TOOLS_SENTINEL];
+        } else {
+            $tools = $this->intersect(
+                $clientAllowedTools,
+                $toolChoice === 'all' ? $clientAllowedTools : $tickedTools,
+                $admin
+            );
+        }
+        if ($tools === []) {
+            return null;
+        }
+        return [
+            'tools' => $tools,
+            'scope' => $allowChanges ? Scope::READ->value . ' ' . Scope::WRITE->value : Scope::READ->value,
+        ];
+    }
+
+    /**
+     * A tool the server serves: registered, available, and not turned off in the disabled-tools setting.
+     *
+     * @param ToolInterface $tool
+     * @return bool
+     */
+    public function isServed(ToolInterface $tool): bool
+    {
+        return !$this->disabledTools->isDisabled($tool->getName()) && $this->toolAvailability->isAvailable($tool);
+    }
+
+    /**
+     * A served tool the user's role holds the MCP resource for and, where the tool declares one, its underlying
+     * Magento resource: the check `tools/list` applies. Argument-dependent resources stay a call-time check.
+     *
+     * @param ToolInterface $tool
+     * @param User $admin
+     * @return bool
+     */
+    public function isGrantable(ToolInterface $tool, User $admin): bool
+    {
+        if (!$this->isServed($tool) || !$this->aclChecker->isAllowed($admin, $tool->getAclResource())) {
+            return false;
+        }
+        if ($tool instanceof UnderlyingAclAwareInterface) {
+            $underlying = $tool->getUnderlyingAclResource();
+            return $underlying === null || $this->aclChecker->isAllowed($admin, $underlying);
+        }
+        return true;
     }
 
     /**
@@ -72,7 +147,7 @@ class ToolGrantResolver
             if (!isset($tools[$toolName])) {
                 continue;
             }
-            if (!$this->aclChecker->isAllowed($admin, $tools[$toolName]->getAclResource())) {
+            if (!$this->isGrantable($tools[$toolName], $admin)) {
                 continue;
             }
             $seen[$toolName] = true;
@@ -163,31 +238,5 @@ class ToolGrantResolver
         return count($clientAllowedTools) === 1
             && ($clientAllowedTools[array_key_first($clientAllowedTools)] ?? null)
                 === ClientInterface::ALLOW_ALL_TOOLS_SENTINEL;
-    }
-
-    /**
-     * `true` when granted set covers every tool the admin's role permits —
-     * used to decide whether to forward the wildcard sentinel onto the issued
-     * token vs. snapshotting the explicit list.
-     *
-     * @param array<int, string> $grantedTools
-     * @param User $admin
-     * @return bool
-     */
-    public function grantsAllAdminAccessibleTools(array $grantedTools, User $admin): bool
-    {
-        $adminAccessible = [];
-        foreach ($this->toolRegistry->all() as $tool) {
-            if ($this->aclChecker->isAllowed($admin, $tool->getAclResource())) {
-                $adminAccessible[] = $tool->getName();
-            }
-        }
-        if ($adminAccessible === []) {
-            return false;
-        }
-        sort($adminAccessible);
-        $granted = array_values($grantedTools);
-        sort($granted);
-        return $granted === $adminAccessible;
     }
 }

@@ -9,7 +9,9 @@ declare(strict_types=1);
 namespace Magebit\Mcp\Controller\Adminhtml\Tools;
 
 use Magebit\Mcp\Api\ToolRegistryInterface;
+use Magebit\Mcp\Exception\ToolListBusyException;
 use Magebit\Mcp\Model\Tool\DisabledTools;
+use Magebit\Mcp\Model\Tool\DisabledToolsPin;
 use Magento\Backend\App\Action;
 use Magento\Backend\App\Action\Context;
 use Magento\Backend\Model\View\Result\Redirect;
@@ -30,7 +32,8 @@ class Toggle extends Action implements HttpPostActionInterface
     public function __construct(
         Context $context,
         private readonly ToolRegistryInterface $toolRegistry,
-        private readonly DisabledTools $disabledTools
+        private readonly DisabledTools $disabledTools,
+        private readonly DisabledToolsPin $pin
     ) {
         parent::__construct($context);
     }
@@ -44,6 +47,15 @@ class Toggle extends Action implements HttpPostActionInterface
         $redirect = $this->resultRedirectFactory->create();
         $redirect->setPath('magebit_mcp/tools/index');
 
+        if ($this->pin->isPinned()) {
+            $this->messageManager->addErrorMessage(
+                (string) __(
+                    'The list of turned-off tools is set in the deployment configuration and cannot be changed here.'
+                )
+            );
+            return $redirect;
+        }
+
         $tool = $this->getRequest()->getParam('tool');
         $disabled = $this->getRequest()->getParam('disabled') === '1';
         if (!is_string($tool) || !$this->toolRegistry->has($tool)) {
@@ -51,7 +63,21 @@ class Toggle extends Action implements HttpPostActionInterface
             return $redirect;
         }
 
-        $this->disabledTools->setDisabled($tool, $disabled);
+        try {
+            $changed = $this->disabledTools->setDisabled($tool, $disabled);
+        } catch (ToolListBusyException $e) {
+            $this->messageManager->addErrorMessage($e->getMessage());
+            return $redirect;
+        }
+
+        if (!$changed) {
+            $this->messageManager->addNoticeMessage((string) __(
+                $disabled ? 'Tool "%1" is already disabled.' : 'Tool "%1" is already enabled.',
+                $tool
+            ));
+            return $redirect;
+        }
+
         $this->messageManager->addSuccessMessage((string) __(
             $disabled ? 'Tool "%1" disabled.' : 'Tool "%1" enabled.',
             $tool

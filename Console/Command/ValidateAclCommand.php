@@ -10,6 +10,7 @@ namespace Magebit\Mcp\Console\Command;
 
 use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Api\UnderlyingAclAwareInterface;
+use Magebit\Mcp\Model\Tool\DisabledTools;
 use Magento\Framework\Acl\AclResource\ProviderInterface;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -24,7 +25,8 @@ class ValidateAclCommand extends Command
 {
     public function __construct(
         private readonly ToolRegistryInterface $toolRegistry,
-        private readonly ProviderInterface $aclResourceProvider
+        private readonly ProviderInterface $aclResourceProvider,
+        private readonly DisabledTools $disabledTools
     ) {
         parent::__construct();
     }
@@ -32,7 +34,9 @@ class ValidateAclCommand extends Command
     protected function configure(): void
     {
         $this->setName('magebit:mcp:tools:validate-acl')
-            ->setDescription('Fail if any registered MCP tool references an ACL resource not declared in acl.xml.');
+            ->setDescription(
+                'Fail if any MCP tool that is not turned off references an ACL resource not declared in acl.xml.'
+            );
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -42,6 +46,9 @@ class ValidateAclCommand extends Command
         $missingUnderlying = [];
 
         foreach ($this->toolRegistry->all() as $tool) {
+            if ($this->disabledTools->isDisabled($tool->getName())) {
+                continue;
+            }
             $resource = $tool->getAclResource();
             if (!in_array($resource, $declared, true)) {
                 $missing[] = sprintf('%s → %s', $tool->getName(), $resource);
@@ -73,7 +80,7 @@ class ValidateAclCommand extends Command
             $output->writeln('<comment>These tools stay hidden from tools/list for every role.</comment>');
         }
 
-        $output->writeln('<info>OK — every registered MCP tool has its ACL resource declared.</info>');
+        $output->writeln('<info>OK — every MCP tool that is not turned off has its ACL resource declared.</info>');
         return Command::SUCCESS;
     }
 

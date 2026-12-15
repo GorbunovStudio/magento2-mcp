@@ -21,6 +21,7 @@ use Magebit\Mcp\Model\OAuth\OAuthErrorResponse;
 use Magebit\Mcp\Model\OAuth\PkceVerifier;
 use Magebit\Mcp\Model\OAuth\RefreshTokenRotator;
 use Magebit\Mcp\Model\OAuth\ToolGrantResolver;
+use Magebit\Mcp\Model\Url\PublicUrlBuilder;
 use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\App\Action\HttpOptionsActionInterface;
 use Magento\Framework\App\Action\HttpPostActionInterface;
@@ -55,8 +56,8 @@ class Token implements
      * @param AccessTokenIssuer $accessTokenIssuer
      * @param RefreshTokenRotator $refreshTokenRotator
      * @param OAuthErrorResponse $errorResponse
-     * @param ToolGrantResolver $toolGrantResolver
      * @param CorsResponder $corsResponder
+     * @param PublicUrlBuilder $urlBuilder
      * @param LoggerInterface $logger
      */
     public function __construct(
@@ -69,8 +70,8 @@ class Token implements
         private readonly AccessTokenIssuer $accessTokenIssuer,
         private readonly RefreshTokenRotator $refreshTokenRotator,
         private readonly OAuthErrorResponse $errorResponse,
-        private readonly ToolGrantResolver $toolGrantResolver,
         private readonly CorsResponder $corsResponder,
+        private readonly PublicUrlBuilder $urlBuilder,
         private readonly LoggerInterface $logger
     ) {
     }
@@ -98,6 +99,7 @@ class Token implements
                 // Same wording as unknown-client — don't leak disabled-vs-rotated to a leaked secret holder.
                 throw new OAuthException('invalid_client', 'Unknown client.', 401);
             }
+            $this->assertResourceIsThisServer();
             $grantType = $this->stringParam('grant_type');
 
             return match ($grantType) {
@@ -122,6 +124,19 @@ class Token implements
     }
 
     /**
+     * RFC 8707: tokens are issued for this MCP server only.
+     *
+     * @throws OAuthException
+     */
+    private function assertResourceIsThisServer(): void
+    {
+        $resource = $this->stringParam('resource');
+        if ($resource !== '' && rtrim($resource, '/') !== rtrim($this->urlBuilder->getResourceUrl(), '/')) {
+            throw new OAuthException('invalid_target', 'resource is not this MCP server.');
+        }
+    }
+
+    /**
      * @throws OAuthException
      */
     private function authenticateClient(): Client
@@ -141,7 +156,7 @@ class Token implements
             $clientId = $this->stringParam('client_id');
             $clientSecret = $this->stringParam('client_secret');
         }
-        if ($clientId === '' || $clientSecret === '') {
+        if ($clientId === '') {
             throw new OAuthException('invalid_client', 'Client credentials missing.', 401);
         }
 
@@ -152,6 +167,13 @@ class Token implements
         }
 
         $expectedHash = $client->getClientSecretHash();
+        if ($expectedHash === '') {
+            // Public client: it holds no secret, and PKCE binds the code exchange.
+            return $client;
+        }
+        if ($clientSecret === '') {
+            throw new OAuthException('invalid_client', 'Client credentials missing.', 401);
+        }
         if (!hash_equals($expectedHash, $this->tokenHasher->hash($clientSecret))) {
             throw new OAuthException('invalid_client', 'Invalid client secret.', 401);
         }
@@ -215,16 +237,10 @@ class Token implements
         }
 
         // The auth code's `granted_tools_json` was intersected against the consenting
-        // admin's tick selection; trust it here. The OAuth-protocol scope echo on the
-        // response is derived from the same tool list inside the issuer.
+        // admin's tool choice; trust it here. The write flag is the consent page's
+        // "Allow changes" choice, which it stores as `mcp:write` in the code's scope.
         $grantedTools = $authCode->getGrantedTools();
-        $isWildcardGrant = $grantedTools !== null && ToolGrantResolver::isWildcard($grantedTools);
-        // For wildcard grants the granted-tool list is gone — derive writes from the
-        // protocol scope the consent screen stored alongside it (a snapshot of what
-        // the admin could actually do at consent time).
-        $allowWrites = $isWildcardGrant
-            ? str_contains((string) $authCode->getScope(), 'mcp:write')
-            : ($grantedTools !== null && $this->toolGrantResolver->hasWriteTool($grantedTools));
+        $allowWrites = str_contains((string) $authCode->getScope(), 'mcp:write');
         // Wildcard grants collapse to NULL scopes on the token — runtime then treats
         // every tool the admin's role permits as in-scope (future tools auto-apply).
         // A grant without tools is refused rather than issued as NULL.

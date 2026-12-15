@@ -108,6 +108,9 @@ class Info extends Generic implements TabInterface
             $this->addPresetField($fieldset);
         }
         $this->addBaseFields($fieldset);
+        if ($client === null) {
+            $this->addClientTypeField($fieldset);
+        }
         if ($client !== null) {
             $this->addExistingClientFields($fieldset, $client);
         }
@@ -171,6 +174,28 @@ class Info extends Generic implements TabInterface
             'note' => __(
                 'One URI per line. Must be HTTPS (or http://localhost / http://127.0.0.1 for'
                 . ' development). Exact match — no trailing-slash drift.'
+            ),
+        ]);
+    }
+
+    /**
+     * New clients only: a public client has no secret and authenticates at the token endpoint by its client ID.
+     *
+     * @param Fieldset $fieldset
+     */
+    private function addClientTypeField(Fieldset $fieldset): void
+    {
+        $fieldset->addField('client_type', 'select', [
+            'name' => 'client_type',
+            'label' => __('Client Type'),
+            'title' => __('Client Type'),
+            'values' => [
+                ['value' => 'secret', 'label' => __('With a client secret')],
+                ['value' => 'public', 'label' => __('Public — no client secret')],
+            ],
+            'note' => __(
+                'Choose <em>Public</em> for MCP clients that connect with only the MCP URL and a client ID.'
+                . ' PKCE stays required.'
             ),
         ]);
     }
@@ -419,6 +444,7 @@ class Info extends Generic implements TabInterface
     {
         $defaults = [
             'preset' => '',
+            'client_type' => 'secret',
             'name' => $client !== null ? $client->getName() : '',
             'redirect_uris' => $client !== null ? implode("\n", $client->getRedirectUris()) : '',
             'auth_mode' => $client !== null
@@ -443,6 +469,9 @@ class Info extends Generic implements TabInterface
 
         if (isset($restored['name']) && is_scalar($restored['name'])) {
             $defaults['name'] = (string) $restored['name'];
+        }
+        if (($restored['client_type'] ?? null) === 'public') {
+            $defaults['client_type'] = 'public';
         }
         if (isset($restored['redirect_uris']) && is_scalar($restored['redirect_uris'])) {
             $defaults['redirect_uris'] = (string) $restored['redirect_uris'];

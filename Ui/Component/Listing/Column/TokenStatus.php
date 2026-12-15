@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Ui\Component\Listing\Column;
 
+use Magebit\Mcp\Model\OAuth\RefreshTokenRepository;
 use Magento\Framework\Escaper;
 use Magento\Framework\Stdlib\DateTime\DateTime;
 use Magento\Framework\View\Element\UiComponent\ContextInterface;
@@ -25,6 +26,7 @@ class TokenStatus extends Column
      * @param UiComponentFactory $uiComponentFactory
      * @param Escaper $escaper
      * @param DateTime $dateTime
+     * @param RefreshTokenRepository $refreshTokens
      * @param array<string, mixed> $components
      * @param array<string, mixed> $data
      */
@@ -33,6 +35,7 @@ class TokenStatus extends Column
         UiComponentFactory $uiComponentFactory,
         private readonly Escaper $escaper,
         private readonly DateTime $dateTime,
+        private readonly RefreshTokenRepository $refreshTokens,
         array $components = [],
         array $data = []
     ) {
@@ -52,8 +55,13 @@ class TokenStatus extends Column
         $now = $this->dateTime->gmtTimestamp();
         $name = $this->getName();
 
+        $renewable = $this->renewableIds($dataSource['data']['items'], $now);
         foreach ($dataSource['data']['items'] as &$item) {
-            [$severity, $label] = $this->classify($item, $now);
+            $id = $item['id'] ?? null;
+            [$severity, $label] = $this->classify($item, $now, is_scalar($id) && isset($renewable[(int) $id]));
+            // This column replaces `revoked_at` with its badge; the row actions read the flag instead. An ended
+            // connection is revoked, or expired with nothing left to renew it.
+            $item['is_ended'] = $severity !== 'notice';
             $item[$name] = sprintf(
                 '<span class="grid-severity-%s"><span>%s</span></span>',
                 $this->escaper->escapeHtmlAttr($severity),
@@ -66,11 +74,30 @@ class TokenStatus extends Column
     }
 
     /**
+     * @param array<int, array<string, mixed>> $items
+     * @param int $now
+     * @return array<int, true> IDs of expired, unrevoked rows that a refresh token can still renew.
+     */
+    private function renewableIds(array $items, int $now): array
+    {
+        $expired = [];
+        foreach ($items as $item) {
+            $id = $item['id'] ?? null;
+            if (is_scalar($id) && $this->classify($item, $now, false)[0] === 'minor') {
+                $expired[] = (int) $id;
+            }
+        }
+
+        return array_fill_keys($this->refreshTokens->getRenewableAccessTokenIds($expired), true);
+    }
+
+    /**
      * @param array<string, mixed> $item
      * @param int $now
+     * @param bool $renewable An expired bearer that a refresh token can renew is still a working connection.
      * @return array{0: string, 1: string}
      */
-    private function classify(array $item, int $now): array
+    private function classify(array $item, int $now, bool $renewable): array
     {
         $revokedAt = $item['revoked_at'] ?? null;
         if (is_string($revokedAt) && $revokedAt !== '') {
@@ -80,7 +107,7 @@ class TokenStatus extends Column
         $expiresAt = $item['expires_at'] ?? null;
         if (is_string($expiresAt) && $expiresAt !== '') {
             $ts = strtotime($expiresAt . ' UTC');
-            if ($ts !== false && $ts <= $now) {
+            if ($ts !== false && $ts <= $now && !$renewable) {
                 return ['minor', 'Expired'];
             }
         }

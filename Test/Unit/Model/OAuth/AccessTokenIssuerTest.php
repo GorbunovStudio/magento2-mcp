@@ -17,7 +17,6 @@ use Magebit\Mcp\Model\OAuth\AccessTokenIssuer;
 use Magebit\Mcp\Model\OAuth\RefreshToken;
 use Magebit\Mcp\Model\OAuth\RefreshTokenFactory;
 use Magebit\Mcp\Model\OAuth\RefreshTokenRepository;
-use Magebit\Mcp\Model\OAuth\ToolGrantResolver;
 use Magebit\Mcp\Model\Token;
 use Magebit\Mcp\Model\TokenFactory;
 use Magebit\Mcp\Model\TokenRepository;
@@ -76,9 +75,6 @@ class AccessTokenIssuerTest extends TestCase
         $config->method('getOAuthAccessTokenLifetime')->willReturn(3600);
         $config->method('getOAuthRefreshTokenLifetimeDays')->willReturn(30);
 
-        $resolver = $this->createMock(ToolGrantResolver::class);
-        $resolver->method('summarizeScope')->with(['catalog.product.list'])->willReturn('mcp:read');
-
         $issuer = new AccessTokenIssuer(
             $tokenFactory,
             $tokenRepo,
@@ -86,8 +82,7 @@ class AccessTokenIssuerTest extends TestCase
             $refreshRepo,
             $generator,
             $hasher,
-            $config,
-            $resolver
+            $config
         );
 
         $pair = $issuer->issue(7, 'Claude Web', 42, false, ['catalog.product.list']);
@@ -102,28 +97,41 @@ class AccessTokenIssuerTest extends TestCase
 
     public function testIssueWithNullToolsAndReadOnlyEmitsReadScope(): void
     {
-        $issuer = $this->buildIssuerWithNullTools();
+        $issuer = $this->buildIssuer();
         $pair = $issuer->issue(7, 'Claude Web', 42, false, null);
         self::assertSame('mcp:read', $pair->grantedScope);
     }
 
     public function testIssueWithNullToolsAndAllowWritesEmitsFullScope(): void
     {
-        $issuer = $this->buildIssuerWithNullTools();
+        $issuer = $this->buildIssuer();
         $pair = $issuer->issue(7, 'Claude Web', 42, true, null);
         self::assertSame('mcp:read mcp:write', $pair->grantedScope);
     }
 
+    public function testSelectionOfReadToolsWithChangesAllowedGetsTheFullScope(): void
+    {
+        $pair = $this->buildIssuer(['system.whoami'])->issue(7, 'Claude Web', 42, true, ['system.whoami']);
+
+        self::assertSame('mcp:read mcp:write', $pair->grantedScope);
+    }
+
+    public function testSelectionWithAWriteToolAndChangesNotAllowedGetsTheReadScope(): void
+    {
+        $tools = ['system.whoami', 'system.cache.flush'];
+        $pair = $this->buildIssuer($tools)->issue(7, 'Claude Web', 42, false, $tools);
+
+        self::assertSame('mcp:read', $pair->grantedScope);
+    }
+
     /**
-     * Wildcard tokens skip the per-tool scope summary; the protocol echo is
-     * derived from the allow_writes flag alone.
-     *
+     * @param array<int, string>|null $expectedTools The tool list the token row must get; null for every tool.
      * @return AccessTokenIssuer
      */
-    private function buildIssuerWithNullTools(): AccessTokenIssuer
+    private function buildIssuer(?array $expectedTools = null): AccessTokenIssuer
     {
         $token = $this->createMock(Token::class);
-        $token->expects(self::once())->method('setScopes')->with(null);
+        $token->expects(self::once())->method('setScopes')->with($expectedTools);
         $token->method('getId')->willReturn(1);
 
         $tokenFactory = $this->createMock(TokenFactory::class);
@@ -151,9 +159,6 @@ class AccessTokenIssuerTest extends TestCase
         $config->method('getOAuthAccessTokenLifetime')->willReturn(3600);
         $config->method('getOAuthRefreshTokenLifetimeDays')->willReturn(30);
 
-        $resolver = $this->createMock(ToolGrantResolver::class);
-        $resolver->expects(self::never())->method('summarizeScope');
-
         return new AccessTokenIssuer(
             $tokenFactory,
             $tokenRepo,
@@ -161,8 +166,7 @@ class AccessTokenIssuerTest extends TestCase
             $refreshRepo,
             $generator,
             $hasher,
-            $config,
-            $resolver
+            $config
         );
     }
 
@@ -204,8 +208,7 @@ class AccessTokenIssuerTest extends TestCase
             $refreshRepo,
             $generator,
             $hasher,
-            $config,
-            $this->createMock(ToolGrantResolver::class)
+            $config
         );
 
         $issuer->issue(7, 'Claude Web', 42, true, null);
@@ -254,8 +257,7 @@ class AccessTokenIssuerTest extends TestCase
             $refreshRepo,
             $generator,
             $hasher,
-            $config,
-            $this->createMock(ToolGrantResolver::class)
+            $config
         );
 
         $pair = $issuer->issue(7, 'Claude Web', 42, false, ['system.store.list']);
@@ -293,8 +295,7 @@ class AccessTokenIssuerTest extends TestCase
             $refreshRepo,
             $generator,
             $hasher,
-            $config,
-            $this->createMock(ToolGrantResolver::class)
+            $config
         );
 
         $this->expectException(RuntimeException::class);
@@ -342,8 +343,7 @@ class AccessTokenIssuerTest extends TestCase
             $refreshRepo,
             $generator,
             $hasher,
-            $config,
-            $this->createMock(ToolGrantResolver::class)
+            $config
         );
 
         $issuer->issue(7, 'Claude Web', 42, false, null);
@@ -400,8 +400,7 @@ class AccessTokenIssuerTest extends TestCase
             $refreshRepo,
             $generator,
             $hasher,
-            $config,
-            $this->createMock(ToolGrantResolver::class)
+            $config
         );
 
         $issuer->issue(7, 'Claude Web', 42, false, null);
@@ -447,8 +446,7 @@ class AccessTokenIssuerTest extends TestCase
             $refreshRepo,
             $generator,
             $hasher,
-            $config,
-            $this->createMock(ToolGrantResolver::class)
+            $config
         );
 
         try {
@@ -494,8 +492,7 @@ class AccessTokenIssuerTest extends TestCase
             $refreshRepo,
             $generator,
             $hasher,
-            $config,
-            $this->createMock(ToolGrantResolver::class)
+            $config
         );
 
         $issuer->issue(7, 'Claude Web', 42, false, null);
@@ -539,8 +536,7 @@ class AccessTokenIssuerTest extends TestCase
             $refreshRepo,
             $generator,
             $hasher,
-            $config,
-            $this->createMock(ToolGrantResolver::class)
+            $config
         );
 
         $issuer->issue(7, 'Claude Web', 42, false, null, parentRefreshTokenId: 55);
@@ -583,8 +579,7 @@ class AccessTokenIssuerTest extends TestCase
             $refreshRepo,
             $generator,
             $hasher,
-            $config,
-            $this->createMock(ToolGrantResolver::class)
+            $config
         );
 
         $this->expectException(RuntimeException::class);

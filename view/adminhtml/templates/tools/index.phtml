@@ -12,7 +12,16 @@ declare(strict_types=1);
 /** @var \Magebit\Mcp\ViewModel\ToolManagement $viewModel */
 $viewModel = $block->getData('view_model');
 $toggleUrl = $block->getUrl('magebit_mcp/tools/toggle');
+$pinned = $viewModel->isListPinned();
 ?>
+<?php if ($pinned): ?>
+    <div class="message message-notice">
+        <?= $escaper->escapeHtml(__(
+            'The list of turned-off tools is set in the deployment configuration (app/etc/config.php or env.php)'
+            . ' and cannot be changed here.'
+        )) ?>
+    </div>
+<?php endif; ?>
 <?php foreach ($viewModel->getModules() as $module => $tools): ?>
     <div class="admin__data-grid-wrap" style="margin-bottom: 3rem;">
         <h2><?= $escaper->escapeHtml($module) ?></h2>
@@ -48,6 +57,7 @@ $toggleUrl = $block->getUrl('magebit_mcp/tools/toggle');
                             <?php endif; ?>
                         </td>
                         <td>
+                            <?php if (!$pinned): ?>
                             <form action="<?= $escaper->escapeUrl($toggleUrl) ?>" method="post">
                                 <?= $block->getBlockHtml('formkey') ?>
                                 <input type="hidden" name="tool"
@@ -58,6 +68,7 @@ $toggleUrl = $block->getUrl('magebit_mcp/tools/toggle');
                                     <?= $escaper->escapeHtml($tool['disabled'] ? __('Enable') : __('Disable')) ?>
                                 </button>
                             </form>
+                            <?php endif; ?>
                         </td>
                     </tr>
                 <?php endforeach; ?>

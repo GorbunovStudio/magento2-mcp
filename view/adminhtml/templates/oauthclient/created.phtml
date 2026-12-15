@@ -18,6 +18,9 @@ declare(strict_types=1);
         <?php if ($isRotation): ?>
             <strong><?= $escaper->escapeHtml($block->getName()) ?></strong>'s secret has been regenerated.
             The Client ID is unchanged. Copy the new secret now — it is not retrievable later.
+        <?php elseif ($block->getClientSecret() === ''): ?>
+            <strong><?= $escaper->escapeHtml($block->getName()) ?></strong> is ready.
+            This is a public client: it has no client secret, and the client ID is all the client needs.
         <?php else: ?>
             <strong><?= $escaper->escapeHtml($block->getName()) ?></strong> is ready.
             Copy these credentials now — the client secret is not retrievable later.
@@ -28,8 +31,10 @@ declare(strict_types=1);
         <dt class="mcp-credentials__label">Client ID</dt>
         <dd class="mcp-credentials__value"><?= $escaper->escapeHtml($block->getClientId()) ?></dd>
 
-        <dt class="mcp-credentials__label">Client Secret</dt>
-        <dd class="mcp-credentials__value"><?= $escaper->escapeHtml($block->getClientSecret()) ?></dd>
+        <?php if ($block->getClientSecret() !== ''): ?>
+            <dt class="mcp-credentials__label">Client Secret</dt>
+            <dd class="mcp-credentials__value"><?= $escaper->escapeHtml($block->getClientSecret()) ?></dd>
+        <?php endif; ?>
     </dl>
 
     <p class="mcp-credentials__actions">

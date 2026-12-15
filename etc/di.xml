@@ -155,6 +155,14 @@
         </arguments>
     </type>
 
+    <type name="Magebit\Mcp\Model\Config\ConfigReader">
+        <arguments>
+            <argument name="configStructure" xsi:type="object">
+                Magebit\Mcp\Model\Config\Structure\AdminhtmlLazy
+            </argument>
+        </arguments>
+    </type>
+
     <!-- The same instance is handed to Magento\Config\Model\Config in write(), so the redirect check
          and the save that follows it can never resolve against different structures. -->
     <type name="Magebit\Mcp\Model\Config\ConfigPathWriter">
@@ -194,6 +202,9 @@
                 Magebit\Mcp\Model\ResourceModel\Token
             </argument>
             <argument name="identifierName" xsi:type="string">id</argument>
+            <!-- Optional constructor arguments are not injected by type, so the guard that limits a user
+                 without the MCP Connections permission to their own connections is named here. -->
+            <argument name="ownerGuard" xsi:type="object">Magebit\Mcp\Model\Adminhtml\ConnectionOwnerGuard</argument>
         </arguments>
     </virtualType>
 

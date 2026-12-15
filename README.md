@@ -272,10 +272,11 @@ bin/magento cache:flush config
 
 `magebit_mcp/security/allowed_origins` is a multi-line value, so it is easier to set in the admin than on the command line.
 
-Five separate admin-role permissions gate the module so a token-manager role need not see the audit log and vice versa:
+Six separate admin-role permissions gate the module so a token-manager role need not see the audit log and vice versa:
 
-- `Magebit_Mcp::mcp_tokens` — create bearer tokens for your own admin user; list, revoke and delete any admin's tokens
+- `Magebit_Mcp::mcp_tokens` — create bearer tokens for your own admin user; list, revoke and delete any admin's connections. Without it, a user who holds `Magebit_Mcp::mcp_oauth_authorize` still sees and revokes their own connections that are not revoked on the same page, and sees no New Connection button and no Delete link
   - `Magebit_Mcp::mcp_tokens_other_admins` — also create bearer tokens for other admin users. Even with it, the admin panel only creates a token for an admin user whose permissions the signed-in admin holds too, so a token never carries a permission its creator does not have. Without it the admin-user dropdown and the permission tree show only your own user. (`magebit:mcp:token:create` on the command line is not restricted: shell access is already full trust.)
+- `Magebit_Mcp::mcp_oauth_authorize` — approve an OAuth connection on the consent page; also opens System → MCP → Connections, which then lists only the user's own connections that are not revoked unless they hold `Magebit_Mcp::mcp_tokens` too
 - `Magebit_Mcp::mcp_oauth_clients` — manage OAuth clients
 - `Magebit_Mcp::mcp_audit` — view the audit log
 - `Magebit_Mcp::mcp_tool_management` — enable and disable individual tools, see [Managing tools](#managing-tools)
@@ -288,6 +289,8 @@ Each MCP tool is also gated by its own admin-role permission under `Magebit_Mcp:
 **System → MCP → Tools** lists every registered tool with an Enable/Disable action, gated by the `Magebit_Mcp::mcp_tool_management` permission — separate from the per-tool ACLs under `Magebit_Mcp::tools`, so a role can manage which tools are available without being able to drive any of them itself.
 
 Disabling a tool is indistinguishable on the wire from the tool never having existed: it drops out of `tools/list`, and a `tools/call` for it returns the same `-32010 TOOL_NOT_FOUND` error, with the same message, that an unregistered tool name would produce. This is deliberate — probing the tool surface tells a client nothing about which tools exist but are switched off. The guarantee covers that surface only: a prompt body that names a tool goes on naming it whether or not the tool is currently disabled.
+
+While `magebit_mcp/tools/disabled` is set in `config.php`, `env.php` or an environment variable, Magento ignores the database value, so the page lists only the tools that are not turned off, read-only, with a note that the list is set in the deployment configuration.
 
 The disabled set is stored as a newline-separated list of tool names at `magebit_mcp/tools/disabled` (default/global scope). It is written only from the Tools page, not exposed as a field under *Stores → Configuration*, and `system.config.get` refuses to read it back — the whole `magebit_mcp/*` section is off limits to the config reader, just as it is to the writer.
 
@@ -315,7 +318,11 @@ Password, encrypted and obscured fields are refused as well, as are file- and im
 
 **Not everything in `core_config_data` is writable, by design.** A stock install declares roughly 11,000 field paths and the gates above refuse the great majority of them, whatever the allowlist says: most store their value under a different `<config_path>`, are not declared in `system.xml` at all, or are a password, an obscured value or a file upload. Allowlisting such a path does not help — the refusal is not the allowlist's. The most common surprise is the `design/*` family (`design/header/logo_alt`, `design/head/default_title`, …): those are Design Configuration entries under *Content → Design → Configuration*, not `system.xml` fields, so they are refused as undeclared. Use the admin UI for them.
 
-**Reading follows the admin panel.** `system.config.get` reads only settings that a field under *Stores → Configuration* stores, and needs what the admin panel needs to show them: the `Magento_Config::config` permission plus the permission of the configuration section that declares the field (every such section, when several fields store the same path). A path no field declares, or one in a section without a permission, is refused with `-32004`, as is a path outside the role's sections. Values whose field is a password or encrypted, or whose path looks like a credential (`password`, `secret`, `token`, `bearer`, `credential`, `license`, a last segment `key` or `…_key`, and similar), come back as `forbidden: true`. It returns the *effective* value, merged from `config.xml` module defaults, so a path with no `core_config_data` row still reports a value. Reading the same path straight from the database, or with `bin/magento config:show`, returns nothing — that difference is expected and does not mean the setting is unset.
+**Reading follows the admin panel.** `system.config.get` reads only settings that a field under *Stores → Configuration* stores, and needs what the admin panel needs to show them: the `Magento_Config::config` permission plus the permission of every configuration section the path reads from (every declaring section, when several fields store the same path). A path no field declares, or one in a section without a permission, is refused with `-32004`, as is a path outside the role's sections.
+
+`path` names one field (`general/country/allow`), every field of a group (`carriers/flatrate`), or one field in every group of a section (`payment/*/active`). The tool reads the default scope; with `scope=websites` or `scope=stores` and a `scope_code` it reads that website or store view, and without a `scope_code` it returns every website or store view, each entry naming its scope code. The result is `{"entries": [...], "truncated": false}`, one entry per field and scope. `detail=summary` (the default) gives path, scope, scope code and value; `detail=full` adds the field label and, for a field with options, the label of each selected option. A value longer than 200 characters (4,000 at `full`) is cut and comes with its `length` and a `next_offset`; read the rest of one setting with `offset`. At most 200 entries are returned: past that the result says `truncated: true` and suggests a narrower path or a `scope_code`.
+
+Values whose field is a password or encrypted, or whose path looks like a credential (`password`, `secret`, `token`, `bearer`, `credential`, `license`, a last segment `key` or `…_key`, and similar), come back only as `is_set: true` or `false`, never as a value or an option label. It returns the *effective* value, merged from `config.xml` module defaults and including values pinned in `app/etc/config.php` or `env.php`, so a path with no `core_config_data` row still reports a value. Reading the same path straight from the database, or with `bin/magento config:show`, returns nothing — that difference is expected and does not mean the setting is unset. Other modules can build named settings reads on the same service, `Magebit\Mcp\Model\Config\ConfigReader`.
 
 ## Connecting an AI agent
 
@@ -365,7 +372,7 @@ bin/magento magebit:mcp:oauth:client:create \
   --tool catalog.product.list --tool sales.order.get
 ```
 
-Pick the tool surface with repeated `--tool` flags, or `--allow-all-tools` to also cover tools installed later. `--auth-mode shared --service-admin-user <username>` pins every consent to one admin instead of letting each admin authorize for themselves; in the default personal mode, `--allowed-admin-user` / `--allowed-admin-role` narrow who may consent at all. Add `--disabled` to register a client without switching it on.
+Pick the tool surface with repeated `--tool` flags, or `--allow-all-tools` to also cover tools installed later. `--auth-mode shared --service-admin-user <username>` pins every consent to one admin instead of letting each admin authorize for themselves (refused while *Stores → Configuration → Magebit → MCP Server → OAuth 2.1 → Allow Shared Organization Connectors* is No); in the default personal mode, `--allowed-admin-user` / `--allowed-admin-role` narrow who may consent at all. Add `--disabled` to register a client without switching it on.
 
 The client secret is printed once and is never recoverable afterwards — only its hash is stored. Manage clients with:
 
@@ -426,7 +433,7 @@ The contract surface is:
 3. For write tools that wrap a Magento service contract, optionally implement `Magebit\Mcp\Api\UnderlyingAclAwareInterface` so the dispatcher also enforces the equivalent admin-UI permission. `tools/list` applies the same check, so a role that lacks the underlying permission is never offered the tool.
 4. If the tool needs an optional module, implement `Magebit\Mcp\Api\AvailabilityAwareInterface`; while `isAvailable()` is false the tool is hidden and answers `-32010` like an unregistered one.
 5. If `execute()` finds that the caller may not act on the entity (for example it is outside the admin's store scope), throw `Magebit\Mcp\Exception\ForbiddenException`. It answers `-32004 FORBIDDEN` with your message and `error.data`. Use a soft error (`isError: true`) for anything else.
-6. Run `bin/magento magebit:mcp:tools:validate-acl` to confirm every tool's ACL resource resolves. It also warns about underlying resources that do not resolve on this install — those tools stay hidden from `tools/list` for every role.
+6. Run `bin/magento magebit:mcp:tools:validate-acl` to confirm every tool that is not turned off has its ACL resource declared. Turned-off tools are skipped, so a store that disables a tool's resource must re-enable it before serving the tool again. It also warns about underlying resources that do not resolve on this install — those tools stay hidden from `tools/list` for every role.
 
 Publishing your module? Add the [`magebit-mcp-tools`](https://github.com/topics/magebit-mcp-tools) topic to its GitHub repository so it turns up alongside the rest of the ecosystem.
 

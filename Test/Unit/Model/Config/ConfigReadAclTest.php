@@ -44,6 +44,11 @@ class ConfigReadAclTest extends TestCase
         self::assertNull($this->acl()->resourcesFor('analytics/general/token'));
     }
 
+    public function testHiddenSectionWithoutResourceAddsNoRequirement(): void
+    {
+        self::assertSame(['Magento_Payment::payment'], $this->acl()->resourcesFor('payment/reused/active'));
+    }
+
     public function testSectionWithoutResourceHasNoResources(): void
     {
         self::assertNull($this->acl()->resourcesFor('open/group/field'));
@@ -60,6 +65,7 @@ class ConfigReadAclTest extends TestCase
             'analytics/subscription/enabled' => ['analytics/general/enabled'],
             'shared/stored/value' => ['payment/a/b', 'sales/c/d'],
             'open/group/field' => ['open/group/field'],
+            'payment/reused/active' => ['payment/reused/active', 'open/template/active'],
         ]);
         $sections = [
             'payment' => 'Magento_Payment::payment',
