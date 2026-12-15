@@ -49,7 +49,7 @@ A revoke SHALL confirm only a connection row that was still active and that this
 - **AND** the connection keeps working until the user revokes the current entry, which the page then confirms
 
 #### Scenario: Mass revoke with a renewed row
-- **WHEN** a user mass-revokes three rows, one of which was renewed after the list was loaded
+- **WHEN** a user ticks three rows, one of which was renewed after the list was loaded, and mass-revokes them
 - **THEN** the page confirms two revoked connections and shows one notice that some selected connections were renewed or already revoked, asking to reload and revoke their current entries
 
 #### Scenario: Mass revoke of renewed rows only
@@ -59,3 +59,11 @@ A revoke SHALL confirm only a connection row that was still active and that this
 #### Scenario: Several connections for one client
 - **WHEN** a user has two connections from the same client and revokes one of them
 - **THEN** only that connection ends and the other keeps working
+
+### Requirement: A filtered "Select All" warns about hidden renewals
+For a user without the MCP Connections permission, a mass revoke submitted with "Select All" while grid filters are applied SHALL show one notice that renewed connections may have moved outside the filters. The page hides that user's revoked rows, so a renewed row cannot reach the mass action's renewal notice, and its current entry may not match the filters.
+
+#### Scenario: Filtered "Select All" on the own-only page
+- **WHEN** a user without the MCP Connections permission filters the grid (for example to IDs up to 50), uses "Select All" and mass-revokes, and the client renewed row 50 as row 51 after the list was loaded
+- **THEN** the page reports the count of the rows it revoked and shows one notice: "Renewed connections may have moved outside your filters. Clear the filters and revoke any current entries you still want to end."
+- **AND** the same "Select All" without grid filters, or with rows ticked one by one, shows no such notice
