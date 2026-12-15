@@ -82,11 +82,7 @@ class SchemaParityTest extends TestCase
 
     public function testConfigGetSchemaMatches(): void
     {
-        $tool = new ConfigGet(
-            $this->createMock(ScopeConfigInterface::class),
-            $this->createMock(SensitiveFieldGuard::class),
-            $this->createMock(\Magebit\Mcp\Model\Config\ConfigReadAcl::class)
-        );
+        $tool = new ConfigGet($this->createMock(\Magebit\Mcp\Model\Config\ConfigReader::class));
 
         self::assertSame([
             '$schema' => 'http://json-schema.org/draft-07/schema#',
@@ -94,21 +90,32 @@ class SchemaParityTest extends TestCase
             'properties' => [
                 'path' => [
                     'type' => 'string',
-                    'pattern' => '^[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+){2,}$',
-                    'description' => 'Slash-separated config path (section/group/field; '
-                        . 'deeper nesting allowed for modules with nested groups).',
+                    'pattern' => '^[A-Za-z0-9_]+(?:/[A-Za-z0-9_*]+)+$',
+                    'description' => 'Slash-separated config path: a field (section/group/field), a group '
+                        . '(section/group) or one field across a section\'s groups (section/*/field).',
                 ],
                 'scope' => [
                     'type' => 'string',
                     'enum' => ['default', 'websites', 'stores'],
-                    'description' => 'Scope level. Defaults to `default`. '
-                        . 'Supply `scope_code` with `websites` / `stores`.',
+                    'description' => 'Scope level. Defaults to `default`. With `websites` or `stores` and no '
+                        . '`scope_code`, every website or store view is read.',
                 ],
                 'scope_code' => [
                     'type' => 'string',
                     'minLength' => 1,
-                    'description' => 'Website / store code when `scope` is '
-                        . '`websites` or `stores`.',
+                    'description' => 'Website / store code when `scope` is `websites` or `stores`.',
+                ],
+                'detail' => [
+                    'type' => 'string',
+                    'enum' => ['summary', 'full'],
+                    'description' => '`summary` (default) gives path, scope, scope code and value; `full` adds the '
+                        . 'field label and option labels.',
+                ],
+                'offset' => [
+                    'type' => 'integer',
+                    'minimum' => 0,
+                    'description' => 'Character to start text values from, to read the rest of a long value '
+                        . '(use `next_offset`). Meant for reading one setting.',
                 ],
             ],
             'required' => ['path'],

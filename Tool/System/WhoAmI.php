@@ -58,7 +58,7 @@ class WhoAmI implements ToolInterface
      */
     public function getDescription(): string
     {
-        return 'Return the Magento administrator and MCP connection authenticated '
+        return 'Return the Magento administrator, their role and the MCP connection authenticated '
             . 'for this request, including whether write tools are currently allowed '
             . '(allow_writes) and which layer allows them: the store setting '
             . '(store_allow_writes) and the token (token_allow_writes). '
@@ -115,6 +115,7 @@ class WhoAmI implements ToolInterface
             'email' => $this->stringOrEmpty($context->adminUser->getEmail()),
             'firstname' => $this->stringOrEmpty($context->adminUser->getFirstName()),
             'lastname' => $this->stringOrEmpty($context->adminUser->getLastName()),
+            'role' => $this->stringOrEmpty($context->adminUser->getRole()->getData('role_name')),
             'token_name' => $context->token->getName(),
             'allow_writes' => $allowWrites,
             'store_allow_writes' => $writeAccess->storeAllowsWrites,

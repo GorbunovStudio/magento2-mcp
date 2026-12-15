@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Test\Unit\Model\Config;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -89,6 +90,7 @@ class ConfigStructureWiringTest extends TestCase
             'sensitive field guard' => ['Magebit\Mcp\Model\Config\SensitiveFieldGuard'],
             'config path writer' => ['Magebit\Mcp\Model\Config\ConfigPathWriter'],
             'config read acl' => ['Magebit\Mcp\Model\Config\ConfigReadAcl'],
+            'config reader' => ['Magebit\Mcp\Model\Config\ConfigReader'],
         ];
     }
 
@@ -121,10 +123,10 @@ class ConfigStructureWiringTest extends TestCase
     }
 
     /**
-     * @dataProvider structureConsumerProvider
      * @param string $class
      * @return void
      */
+    #[DataProvider('structureConsumerProvider')]
     public function testEveryStructureConsumerGetsTheAdminhtmlStructure(string $class): void
     {
         $this->assertSame(

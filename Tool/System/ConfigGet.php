@@ -12,25 +12,23 @@ use Magebit\Mcp\Api\ContextualAclAwareInterface;
 use Magebit\Mcp\Api\ToolInterface;
 use Magebit\Mcp\Api\ToolResultInterface;
 use Magebit\Mcp\Api\UnderlyingAclAwareInterface;
-use Magebit\Mcp\Exception\ForbiddenException;
-use Magebit\Mcp\Model\Config\ConfigReadAcl;
-use Magebit\Mcp\Model\Config\SensitiveFieldGuard;
+use Magebit\Mcp\Model\Config\ConfigReader;
+use Magebit\Mcp\Model\Tool\Result\LongText;
+use Magebit\Mcp\Model\Tool\Schema\Builder\IntegerBuilder;
 use Magebit\Mcp\Model\Tool\Schema\Builder\StringBuilder;
 use Magebit\Mcp\Model\Tool\Schema\Schema;
 use Magebit\Mcp\Model\Tool\ToolResult;
 use Magebit\Mcp\Model\Tool\WriteMode;
-use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\Exception\LocalizedException;
-use Magento\Store\Model\ScopeInterface;
 
 /**
- * MCP tool `system.config.get` — read a single `core_config_data` path.
+ * MCP tool `system.config.get` — read effective Stores > Configuration values by field, group or one field across
+ * a section's groups, at one scope or across every website or store view. The reading, the secret rule and the
+ * permissions are {@see ConfigReader}'s; this tool only maps arguments and the result.
  *
- * Reads what the admin panel would show the role: `Magento_Config::config` plus the `<resource>` of every
- * section that declares a field storing the path ({@see ConfigReadAcl}). A path no field declares, or one in a
- * section without a resource, is refused with `-32004`; those are the `[]` answers of the contextual resolver.
- * Encrypted / `password` / `obscure` fields and paths that hit the sensitive-keyword list return
- * `forbidden=true` instead of the value.
+ * Reads what the admin panel would show the role: `Magento_Config::config` plus the `<resource>` of every section
+ * the path reads from. A path no field declares is refused with `-32004`, which is also the answer when the
+ * contextual resolver returns `[]`.
  */
 class ConfigGet implements ToolInterface, UnderlyingAclAwareInterface, ContextualAclAwareInterface
 {
@@ -38,14 +36,10 @@ class ConfigGet implements ToolInterface, UnderlyingAclAwareInterface, Contextua
     public const ACL_RESOURCE = 'Magebit_Mcp::tool_system_config_get';
 
     /**
-     * @param ScopeConfigInterface $scopeConfig
-     * @param SensitiveFieldGuard $sensitiveFieldGuard
-     * @param ConfigReadAcl $readAcl
+     * @param ConfigReader $reader
      */
     public function __construct(
-        private readonly ScopeConfigInterface $scopeConfig,
-        private readonly SensitiveFieldGuard $sensitiveFieldGuard,
-        private readonly ConfigReadAcl $readAcl
+        private readonly ConfigReader $reader
     ) {
     }
 
@@ -62,7 +56,7 @@ class ConfigGet implements ToolInterface, UnderlyingAclAwareInterface, Contextua
      */
     public function getTitle(): string
     {
-        return 'Get System Configuration Value';
+        return 'Get System Configuration Values';
     }
 
     /**
@@ -70,13 +64,16 @@ class ConfigGet implements ToolInterface, UnderlyingAclAwareInterface, Contextua
      */
     public function getDescription(): string
     {
-        return 'Fetch a single Magento system-configuration value by its '
-            . 'slash-separated path (e.g. `general/store_information/name` '
-            . 'or `web/secure/base_url`). Optionally scope the read to a '
-            . 'specific website or store. Only settings shown in Stores > '
-            . 'Configuration can be read, and only in sections the admin '
-            . 'role may open. Encrypted / password-backed fields are '
-            . 'refused with `forbidden: true` — use the admin UI or CLI for those.';
+        return 'Read effective Magento system-configuration values: one field '
+            . '(`general/country/allow`), every field of a group (`carriers/flatrate`), or one field across '
+            . 'a section\'s groups (`payment/*/active`). Values are what Magento applies, including values '
+            . 'pinned in app/etc/config.php or env.php. Reads the default scope unless `scope` is `websites` '
+            . 'or `stores`; add `scope_code` for one website or store view, or leave it out for every one. '
+            . '`detail=full` adds field and option labels. Passwords, encrypted and secret settings return only '
+            . '`is_set`. Text longer than the detail level allows (200 characters, 4000 at full) is cut with '
+            . '`length` and `next_offset`; read the rest of one setting with `offset`. At most 200 entries are '
+            . 'returned, with `truncated: true` when a narrower path or a `scope_code` is needed. Only settings '
+            . 'shown in Stores > Configuration can be read, and only in sections the admin role may open.';
     }
 
     /**
@@ -86,18 +83,25 @@ class ConfigGet implements ToolInterface, UnderlyingAclAwareInterface, Contextua
     {
         return Schema::object()
             ->string('path', fn (StringBuilder $s) => $s
-                ->pattern('^[A-Za-z0-9_]+(?:/[A-Za-z0-9_]+){2,}$')
-                ->description('Slash-separated config path (section/group/field; '
-                    . 'deeper nesting allowed for modules with nested groups).')
+                ->pattern('^[A-Za-z0-9_]+(?:/[A-Za-z0-9_*]+)+$')
+                ->description('Slash-separated config path: a field (section/group/field), a group '
+                    . '(section/group) or one field across a section\'s groups (section/*/field).')
                 ->required())
             ->string('scope', fn (StringBuilder $s) => $s
                 ->enum(['default', 'websites', 'stores'])
-                ->description('Scope level. Defaults to `default`. '
-                    . 'Supply `scope_code` with `websites` / `stores`.'))
+                ->description('Scope level. Defaults to `default`. With `websites` or `stores` and no '
+                    . '`scope_code`, every website or store view is read.'))
             ->string('scope_code', fn (StringBuilder $s) => $s
                 ->minLength(1)
-                ->description('Website / store code when `scope` is '
-                    . '`websites` or `stores`.'))
+                ->description('Website / store code when `scope` is `websites` or `stores`.'))
+            ->string('detail', fn (StringBuilder $s) => $s
+                ->enum([LongText::DETAIL_SUMMARY, LongText::DETAIL_FULL])
+                ->description('`summary` (default) gives path, scope, scope code and value; `full` adds the '
+                    . 'field label and option labels.'))
+            ->integer('offset', fn (IntegerBuilder $i) => $i
+                ->minimum(0)
+                ->description('Character to start text values from, to read the rest of a long value '
+                    . '(use `next_offset`). Meant for reading one setting.'))
             ->toArray();
     }
 
@@ -128,7 +132,7 @@ class ConfigGet implements ToolInterface, UnderlyingAclAwareInterface, Contextua
         }
         // Null (undeclared path, or a section without a resource) is refused in execute(). An error is not caught:
         // the caller refuses a call whose section permission cannot be resolved.
-        return $this->readAcl->resourcesFor($rawPath) ?? [];
+        return $this->reader->resourcesFor($rawPath) ?? [];
     }
 
     /**
@@ -157,124 +161,37 @@ class ConfigGet implements ToolInterface, UnderlyingAclAwareInterface, Contextua
         if ($path === '') {
             throw new LocalizedException(__('Parameter "path" is required.'));
         }
-
-        $rawScope = $arguments['scope'] ?? ScopeConfigInterface::SCOPE_TYPE_DEFAULT;
-        $scope = $this->resolveScopeType(is_string($rawScope) ? $rawScope : '');
-
+        $rawScope = $arguments['scope'] ?? ConfigReader::SCOPE_DEFAULT;
+        $scope = is_string($rawScope) ? $rawScope : '';
         $rawScopeCode = $arguments['scope_code'] ?? null;
         $scopeCode = is_string($rawScopeCode) && $rawScopeCode !== '' ? $rawScopeCode : null;
+        $rawDetail = $arguments['detail'] ?? LongText::DETAIL_SUMMARY;
+        $detail = $rawDetail === LongText::DETAIL_FULL ? LongText::DETAIL_FULL : LongText::DETAIL_SUMMARY;
+        $rawOffset = $arguments['offset'] ?? 0;
+        $offset = is_numeric($rawOffset) ? max(0, (int) $rawOffset) : 0;
 
-        if ($scope !== ScopeConfigInterface::SCOPE_TYPE_DEFAULT && $scopeCode === null) {
-            throw new LocalizedException(
-                __('Parameter "scope_code" is required when "scope" is "websites" or "stores".')
+        $result = $this->reader->read($path, $scope, $scopeCode, $detail, $offset);
+        $payload = $result;
+        if ($result['truncated']) {
+            $payload['hint'] = sprintf(
+                'Only the first %d entries are returned. Narrow the request with a more specific `path`, or '
+                . 'a `scope_code` to read one website or store view.',
+                ConfigReader::ENTRY_CAP
             );
         }
 
-        $reason = $this->sensitiveFieldGuard->rejectionFor($path);
-        if ($reason !== null) {
-            return new ToolResult(
-                content: [['type' => 'text', 'text' => json_encode([
-                    'path' => $path,
-                    'scope' => $scope,
-                    'scope_code' => $scopeCode,
-                    'value' => null,
-                    'forbidden' => true,
-                    'reason' => $reason,
-                ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: '{}']],
-                auditSummary: [
-                    'path' => $path,
-                    'scope' => $scope,
-                    'scope_code' => $scopeCode,
-                    'forbidden' => true,
-                    'reason' => $reason,
-                ]
-            );
+        $json = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($json === false) {
+            throw new LocalizedException(__('Failed to encode the configuration values as JSON.'));
         }
 
-        if ($this->readAcl->resourcesFor($path) === null) {
-            throw new ForbiddenException(
-                (string) __(
-                    'Path "%1" cannot be read over MCP: it is not a setting shown in Stores > Configuration '
-                    . 'under a section with an admin permission.',
-                    $path
-                ),
-                ['reason' => 'path_not_declared', 'path' => $path]
-            );
-        }
-
-        $value = $this->scopeConfig->getValue($path, $scope, $scopeCode);
-
-        if (is_array($value)) {
-            return new ToolResult(
-                content: [['type' => 'text', 'text' => json_encode([
-                    'path' => $path,
-                    'scope' => $scope,
-                    'scope_code' => $scopeCode,
-                    'value' => null,
-                    'forbidden' => true,
-                    'reason' => 'non_leaf_value',
-                ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: '{}']],
-                auditSummary: [
-                    'path' => $path,
-                    'scope' => $scope,
-                    'scope_code' => $scopeCode,
-                    'forbidden' => true,
-                    'reason' => 'non_leaf_value',
-                ]
-            );
-        }
-
-        return new ToolResult(
-            content: [['type' => 'text', 'text' => json_encode([
-                'path' => $path,
-                'scope' => $scope,
-                'scope_code' => $scopeCode,
-                'value' => $this->normalizeValue($value),
-                'forbidden' => false,
-            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: '{}']],
-            auditSummary: [
-                'path' => $path,
-                'scope' => $scope,
-                'scope_code' => $scopeCode,
-            ]
-        );
-    }
-
-    /**
-     * @param string $scope
-     * @return string
-     * @throws LocalizedException
-     */
-    private function resolveScopeType(string $scope): string
-    {
-        return match ($scope) {
-            ScopeConfigInterface::SCOPE_TYPE_DEFAULT => ScopeConfigInterface::SCOPE_TYPE_DEFAULT,
-            ScopeInterface::SCOPE_WEBSITES => ScopeInterface::SCOPE_WEBSITES,
-            ScopeInterface::SCOPE_STORES => ScopeInterface::SCOPE_STORES,
-            default => throw new LocalizedException(
-                __('Unsupported scope "%1". Expected "default", "websites", or "stores".', $scope)
-            ),
-        };
-    }
-
-    /**
-     * @param mixed $value
-     * @return mixed
-     */
-    private function normalizeValue(mixed $value): mixed
-    {
-        if ($value === null) {
-            return null;
-        }
-        if (is_scalar($value)) {
-            return $value;
-        }
-        if (is_array($value)) {
-            return $value;
-        }
-        if (is_object($value) && method_exists($value, '__toString')) {
-            return (string) $value;
-        }
-        return null;
+        return ToolResult::text($json, [
+            'path' => $path,
+            'scope' => $scope,
+            'scope_code' => $scopeCode,
+            'detail' => $detail,
+            'entries' => count($result['entries']),
+            'truncated' => $result['truncated'],
+        ]);
     }
 }
