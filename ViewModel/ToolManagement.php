@@ -11,6 +11,7 @@ namespace Magebit\Mcp\ViewModel;
 use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Model\Tool\DisabledTools;
 use Magebit\Mcp\Model\Tool\WriteMode;
+use Magento\Config\Model\Config\Reader\Source\Deployed\SettingChecker;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 
 /**
@@ -25,7 +26,8 @@ class ToolManagement implements ArgumentInterface
      */
     public function __construct(
         private readonly ToolRegistryInterface $toolRegistry,
-        private readonly DisabledTools $disabledTools
+        private readonly DisabledTools $disabledTools,
+        private readonly SettingChecker $settingChecker
     ) {
     }
 
@@ -37,7 +39,11 @@ class ToolManagement implements ArgumentInterface
     {
         $disabled = $this->disabledTools->getAll();
         $modules = [];
+        $pinned = $this->isListPinned();
         foreach ($this->toolRegistry->all() as $tool) {
+            if ($pinned && in_array($tool->getName(), $disabled, true)) {
+                continue;
+            }
             $acl = $tool->getAclResource();
             $module = str_contains($acl, '::') ? explode('::', $acl)[0] : 'Unknown';
             $modules[$module][] = [
@@ -66,5 +72,15 @@ class ToolManagement implements ArgumentInterface
             return strcmp($a, $b);
         });
         return $modules;
+    }
+
+    /**
+     * Whether the deployment configuration sets the turned-off list, which makes the database value inert.
+     *
+     * @return bool
+     */
+    public function isListPinned(): bool
+    {
+        return $this->settingChecker->isReadOnly(DisabledTools::XML_PATH_DISABLED_TOOLS, 'default');
     }
 }

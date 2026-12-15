@@ -13,6 +13,7 @@ use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Model\Tool\DisabledTools;
 use Magebit\Mcp\Model\Tool\WriteMode;
 use Magebit\Mcp\ViewModel\ToolManagement;
+use Magento\Config\Model\Config\Reader\Source\Deployed\SettingChecker;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -51,7 +52,7 @@ class ToolManagementTest extends TestCase
         $disabled = $this->createMock(DisabledTools::class);
         $disabled->method('getAll')->willReturn(['cms.page.update']);
 
-        $modules = (new ToolManagement($registry, $disabled))->getModules();
+        $modules = (new ToolManagement($registry, $disabled, $this->checker(false)))->getModules();
 
         $this->assertSame(['Magebit_Mcp', 'Magebit_McpCmsTools'], array_keys($modules));
         $cmsRow = $modules['Magebit_McpCmsTools'][0];
@@ -59,5 +60,33 @@ class ToolManagementTest extends TestCase
         $this->assertTrue($cmsRow['write']);
         $this->assertTrue($cmsRow['disabled']);
         $this->assertFalse($modules['Magebit_Mcp'][0]['disabled']);
+    }
+
+    public function testAPinnedListLeavesTurnedOffToolsOut(): void
+    {
+        $registry = $this->createMock(ToolRegistryInterface::class);
+        $registry->method('all')->willReturn([
+            'cms.page.update' => $this->tool('cms.page.update', 'Magebit_Mcp::tool_cms', WriteMode::WRITE),
+            'system.whoami' => $this->tool('system.whoami', 'Magebit_Mcp::tool_system_whoami', WriteMode::READ),
+        ]);
+        $disabled = $this->createMock(DisabledTools::class);
+        $disabled->method('getAll')->willReturn(['cms.page.update']);
+
+        $viewModel = new ToolManagement($registry, $disabled, $this->checker(true));
+
+        $this->assertTrue($viewModel->isListPinned());
+        $names = array_column($viewModel->getModules()['Magebit_Mcp'], 'name');
+        $this->assertSame(['system.whoami'], $names);
+    }
+
+    /**
+     * @param bool $pinned
+     * @return SettingChecker&MockObject
+     */
+    private function checker(bool $pinned): SettingChecker&MockObject
+    {
+        $checker = $this->createMock(SettingChecker::class);
+        $checker->method('isReadOnly')->with('magebit_mcp/tools/disabled', 'default')->willReturn($pinned);
+        return $checker;
     }
 }

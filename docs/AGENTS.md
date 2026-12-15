@@ -71,7 +71,7 @@ bin/magento magebit:mcp:tools:validate-acl
 bin/magento magebit:mcp:tools:list
 ```
 
-**Check:** `validate-acl` prints `OK — every registered MCP tool has its ACL resource declared.` and exits 0. It is a build gate: a failure means a tool references a permission that does not exist, and that tool is invisible to every role. Fix that before going further.
+**Check:** `validate-acl` prints `OK — every MCP tool that is not turned off has its ACL resource declared.` and exits 0. It is a build gate: a failure means a tool references a permission that does not exist, and that tool is invisible to every role. Fix that before going further.
 
 `tools:list` prints every registered tool with its ACL resource and write mode. **Note the total** — you will compare it against what the server actually serves in stage 6, and the difference is the most informative number in this whole runbook.
 
