@@ -61,7 +61,7 @@ Every redirect from the authorization flow back to the client's redirect URI, wi
 - **THEN** the redirect to the client carries `error`, `state` and `iss`
 
 ### Requirement: Any port on a loopback redirect URI
-A registered redirect URI that starts with `http://127.0.0.1` or `http://localhost` SHALL match a requested URI only if the requested URI equals the registered string once a port is put directly after the host, replacing the registered port if there is one. The port SHALL be a decimal number from 1 to 65535 without a leading zero. Every other redirect URI SHALL match only byte for byte. The token endpoint SHALL keep comparing the redirect URI with the one stored on the code byte for byte.
+A registered redirect URI starting with `http://127.0.0.1` or `http://localhost` SHALL match a requested URI only if it equals the registered string once a port is put directly after the host, replacing any registered port. The port SHALL be a decimal number from 1 to 65535 without a leading zero, so a requested loopback URI without a port does not match. A registered URI of any other form SHALL match only byte for byte.
 
 #### Scenario: Local client picks a free port
 - **WHEN** the client's registered redirect URI is `http://127.0.0.1/callback` and the authorization request asks for `http://127.0.0.1:49152/callback`
@@ -72,12 +72,19 @@ A registered redirect URI that starts with `http://127.0.0.1` or `http://localho
 - **THEN** the redirect URI is accepted
 
 #### Scenario: Requests that only resemble a loopback callback
-- **WHEN** the registered redirect URI is `http://127.0.0.1/callback` and the request asks for any of `http://attacker.example\@127.0.0.1:49152/callback`, `http://user@127.0.0.1:49152/callback`, `http://127.0.0.2:49152/callback`, `http://127.0.0.1:49152/other`, `http://127.0.0.1:49152/callback?x=1`, `http://127.0.0.1:49152/callback#x`, `http://127.0.0.1:0/callback`, `http://127.0.0.1:65536/callback`, `http://127.0.0.1:049152/callback` or `http://localhost:49152/callback`
+- **WHEN** the registered redirect URI is `http://127.0.0.1/callback` and the request asks for any of `http://127.0.0.1/callback` (no port), `http://attacker.example\@127.0.0.1:49152/callback`, `http://user@127.0.0.1:49152/callback`, `http://127.0.0.2:49152/callback`, `http://127.0.0.1:49152/other`, `http://127.0.0.1:49152/callback?x=1`, `http://127.0.0.1:49152/callback#x`, `http://127.0.0.1:0/callback`, `http://127.0.0.1:65536/callback`, `http://127.0.0.1:049152/callback` or `http://localhost:49152/callback`
 - **THEN** the authorization endpoint refuses the redirect URI and shows the error on its own page, without redirecting
 
 #### Scenario: Non-loopback redirect URI
 - **WHEN** the registered redirect URI is `https://claude.ai/api/mcp/auth_callback` and the request asks for `https://claude.ai:8443/api/mcp/auth_callback`
 - **THEN** the redirect URI is refused
+
+### Requirement: Exact redirect URI at the code exchange
+The token endpoint SHALL keep comparing the redirect URI of a code exchange with the one stored on the authorization code byte for byte, port included.
+
+#### Scenario: Exchange with another port
+- **WHEN** a code was issued for `http://127.0.0.1:49152/callback` and the client exchanges it with `redirect_uri=http://127.0.0.1:49153/callback`
+- **THEN** the token endpoint answers `invalid_grant` and issues no token
 
 ### Requirement: Ten-minute authorization handoff
 An authorization request SHALL stay valid for 10 minutes between the authorization endpoint and the consent decision, long enough for an Admin sign-in with two-factor authentication. It SHALL stay single-use and bound to its client, redirect URI and PKCE challenge.

@@ -10,7 +10,7 @@ The Budsies store connects staff AI clients (Claude, ChatGPT, Claude Code, OpenC
 - **Tokens for this server only (RFC 8707).** A `resource` that is not this server's MCP URL is refused with `invalid_target` at the authorization and token endpoints.
 - **The redirect URI on the consent page.** The page shows the exact redirect URI it will send the user back to, port included.
 - **`iss` in the authorization response (RFC 9207).** Every redirect back to the client carries `iss` equal to the advertised authorization server, and the metadata says so with `authorization_response_iss_parameter_supported`.
-- **Consent choices.** The consent page lists only the tools the server serves. It records two choices of the user: the tools ("all tools my role allows, now and later" or a selection) and "Allow changes through this connection", checked by default. A full grant stays full on refresh, and a selection never grows.
+- **Consent choices.** The consent page lists only the tools the server serves. It records two choices of the user: the tools ("all tools my role allows, now and later" or a selection) and "Allow changes through this connection", checked by default. The changes choice alone sets the token's write flag and granted scope, and a refresh keeps it. A full grant stays full on refresh, and a selection never grows. A tool whose Magento permission the user's role lacks is not offered for selection.
 - **`GET /mcp` answers 405** with `Allow: POST`, as the Streamable HTTP transport requires from a server without an SSE stream.
 - **A 10-minute authorization handoff**, instead of 60 seconds, so an Admin sign-in with two-factor authentication fits in it.
 - **Any port on a loopback redirect URI (RFC 8252 §7.3).** A registered `http://127.0.0.1/...` or `http://localhost/...` URI matches the same URI with any port. Every other redirect URI stays an exact match.
@@ -32,7 +32,7 @@ None. The repository has no specs yet.
 
 ## Impact
 
-- Code: the public and Admin `authorize` controllers, the `token` controller, `RedirectUriValidator`, `AuthorizeHandoffStorage`, the authorization server metadata, the consent template and its view model, the OAuth client create form and its save action, `Controller/Index/Index.php`, `etc/adminhtml/system.xml` and `composer.json`.
+- Code: the public and Admin `authorize` controllers, the `token` controller, `RedirectUriValidator`, `AuthorizeHandoffStorage`, the authorization server metadata, the consent template and its view model, `ToolGrantResolver`, `AccessTokenIssuer`, `RefreshTokenRotator`, the OAuth client create form and its save action, `Controller/Index/Index.php`, `etc/adminhtml/system.xml` and `composer.json`.
 - No database schema change: a public client stores an empty secret hash in the existing column.
 - Behaviour for existing confidential clients and existing tokens is unchanged, apart from the consent page and the stricter `resource` check.
 - Dependency: `magebitcom/magento2-core` is no longer required.
