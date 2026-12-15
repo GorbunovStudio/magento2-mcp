@@ -10,6 +10,7 @@ namespace Magebit\Mcp\Test\Unit\Controller\Adminhtml\Tools;
 
 use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Controller\Adminhtml\Tools\Toggle;
+use Magebit\Mcp\Exception\ToolListBusyException;
 use Magebit\Mcp\Model\Tool\DisabledTools;
 use Magebit\Mcp\Model\Tool\DisabledToolsPin;
 use Magento\Backend\App\Action\Context;
@@ -71,6 +72,17 @@ class ToggleTest extends TestCase
         $this->messages->expects(self::once())->method('addNoticeMessage')
             ->with(self::stringContains('already disabled'));
         $this->messages->expects(self::never())->method('addSuccessMessage');
+
+        $this->controller(false, '1')->execute();
+    }
+
+    public function testABusyListAnswersWithTheRetryMessage(): void
+    {
+        $this->disabledTools->method('setDisabled')
+            ->willThrowException(new ToolListBusyException(__('The list is being changed. Try again.')));
+        $this->messages->expects(self::once())->method('addErrorMessage')->with(self::stringContains('Try again'));
+        $this->messages->expects(self::never())->method('addSuccessMessage');
+        $this->messages->expects(self::never())->method('addNoticeMessage');
 
         $this->controller(false, '1')->execute();
     }

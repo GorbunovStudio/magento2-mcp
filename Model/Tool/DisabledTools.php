@@ -8,11 +8,11 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Model\Tool;
 
+use Magebit\Mcp\Exception\ToolListBusyException;
 use Magento\Framework\App\Cache\TypeListInterface;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\Config\Storage\WriterInterface;
 use Magento\Framework\App\ResourceConnection;
-use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Lock\LockManagerInterface;
 
 /**
@@ -78,12 +78,12 @@ class DisabledTools
      * @param string $toolName
      * @param bool $disabled
      * @return bool Whether the list changed
-     * @throws LocalizedException
+     * @throws ToolListBusyException
      */
     public function setDisabled(string $toolName, bool $disabled): bool
     {
         if (!$this->lockManager->lock(self::LOCK_NAME, 10)) {
-            throw new LocalizedException(__('The list of turned-off tools is being changed. Try again.'));
+            throw new ToolListBusyException(__('The list of turned-off tools is being changed. Try again.'));
         }
 
         try {

@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Magebit\Mcp\Controller\Adminhtml\Tools;
 
 use Magebit\Mcp\Api\ToolRegistryInterface;
+use Magebit\Mcp\Exception\ToolListBusyException;
 use Magebit\Mcp\Model\Tool\DisabledTools;
 use Magebit\Mcp\Model\Tool\DisabledToolsPin;
 use Magento\Backend\App\Action;
@@ -62,7 +63,14 @@ class Toggle extends Action implements HttpPostActionInterface
             return $redirect;
         }
 
-        if (!$this->disabledTools->setDisabled($tool, $disabled)) {
+        try {
+            $changed = $this->disabledTools->setDisabled($tool, $disabled);
+        } catch (ToolListBusyException $e) {
+            $this->messageManager->addErrorMessage($e->getMessage());
+            return $redirect;
+        }
+
+        if (!$changed) {
             $this->messageManager->addNoticeMessage((string) __(
                 $disabled ? 'Tool "%1" is already disabled.' : 'Tool "%1" is already enabled.',
                 $tool
