@@ -18,9 +18,11 @@ use Magebit\Mcp\Model\Token;
 use Magebit\Mcp\Model\TokenRepository;
 use Magento\Backend\App\Action\Context;
 use Magento\Backend\Model\View\Result\Redirect;
+use Magento\Framework\App\RequestInterface;
 use Magento\Framework\Controller\ResultFactory;
 use Magento\Framework\Message\ManagerInterface;
 use Magento\Ui\Component\MassAction\Filter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -108,6 +110,43 @@ class MassRevokeTest extends TestCase
         $this->controller([], 5, $collection)->execute();
     }
 
+    public function testAnOwnOnlyFilteredSelectAllAddsTheFiltersNoticeOnce(): void
+    {
+        $this->messages->expects(self::once())->method('addSuccessMessage')->with(self::stringContains('1'));
+        $this->messages->expects(self::once())->method('addNoticeMessage')
+            ->with(self::stringContains('moved outside your filters'));
+
+        $this->controller([$this->row(1, false)], 5, null, ['excluded' => 'false', 'filters' => ['id' => ['to' => 5]]])
+            ->execute();
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     */
+    #[DataProvider('requestsWithoutTheFiltersNotice')]
+    public function testOtherRequestsGetNoFiltersNotice(?int $ownOnlyUserId, array $params): void
+    {
+        $this->messages->expects(self::once())->method('addSuccessMessage');
+        $this->messages->expects(self::never())->method('addNoticeMessage');
+
+        $this->controller([$this->row(1, false)], $ownOnlyUserId, null, $params)->execute();
+    }
+
+    /**
+     * @return array<string, array{0: int|null, 1: array<string, mixed>}>
+     */
+    public static function requestsWithoutTheFiltersNotice(): array
+    {
+        return [
+            'own-only, unfiltered Select All' => [5, ['excluded' => 'false', 'filters' => ['placeholder' => true]]],
+            'own-only, ticked rows' => [5, ['selected' => ['1'], 'filters' => ['id' => ['to' => 5]]]],
+            'MCP Connections permission, filtered Select All' => [
+                null,
+                ['excluded' => 'false', 'filters' => ['id' => ['to' => 5]]],
+            ],
+        ];
+    }
+
     /**
      * @param int $id
      * @param bool $revoked
@@ -137,10 +176,15 @@ class MassRevokeTest extends TestCase
      * @param array<int, Token> $rows
      * @param int|null $ownOnlyUserId
      * @param Collection|null $collection
+     * @param array<string, mixed> $params
      * @return MassRevoke
      */
-    private function controller(array $rows, ?int $ownOnlyUserId = null, ?Collection $collection = null): MassRevoke
-    {
+    private function controller(
+        array $rows,
+        ?int $ownOnlyUserId = null,
+        ?Collection $collection = null,
+        array $params = []
+    ): MassRevoke {
         $collection ??= $this->collection($rows);
         $factory = $this->createMock(CollectionFactory::class);
         $factory->method('create')->willReturn($collection);
@@ -153,6 +197,9 @@ class MassRevokeTest extends TestCase
         $resultFactory->method('create')->willReturn($redirect);
         $context = $this->createMock(Context::class);
         $context->method('getResultFactory')->willReturn($resultFactory);
+        $request = $this->createMock(RequestInterface::class);
+        $request->method('getParam')->willReturnCallback(static fn (string $key) => $params[$key] ?? null);
+        $context->method('getRequest')->willReturn($request);
         $context->method('getMessageManager')->willReturn($this->messages);
         $guard = $this->createMock(ConnectionOwnerGuard::class);
         $guard->method('ownOnlyUserId')->willReturn($ownOnlyUserId);

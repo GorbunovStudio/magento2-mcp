@@ -27,12 +27,20 @@ class TokenGridCollectionTest extends TestCase
         );
     }
 
-    public function testAnOwnOnlyUserSeesOnlyTheirOwnConnections(): void
+    public function testAnOwnOnlyUserSeesOnlyTheirOwnConnectionsThatAreNotRevoked(): void
     {
         $select = $this->createMock(Select::class);
-        $select->expects(self::once())->method('where')->with('main_table.admin_user_id = ?', 5);
+        $conditions = [];
+        $select->expects(self::exactly(2))->method('where')->willReturnCallback(
+            function (string $condition) use (&$conditions, $select): Select {
+                $conditions[] = $condition;
+                return $select;
+            }
+        );
 
         $this->renderFilters($this->guard(5), $select);
+
+        self::assertSame(['main_table.admin_user_id = ?', 'main_table.revoked_at IS NULL'], $conditions);
     }
 
     public function testAUserWithTheConnectionsPermissionIsNotFiltered(): void

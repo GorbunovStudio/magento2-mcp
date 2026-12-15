@@ -56,9 +56,9 @@ class MassRevoke extends Action implements HttpPostActionInterface
         /** @var Redirect $redirect */
         $redirect = $this->resultFactory->create(ResultFactory::TYPE_REDIRECT);
 
+        $ownUserId = $this->ownerGuard->ownOnlyUserId();
         try {
             $collection = $this->collectionFactory->create();
-            $ownUserId = $this->ownerGuard->ownOnlyUserId();
             if ($ownUserId !== null) {
                 $collection->addFieldToFilter('admin_user_id', ['eq' => $ownUserId]);
             }
@@ -103,6 +103,13 @@ class MassRevoke extends Action implements HttpPostActionInterface
             );
         }
 
+        if ($ownUserId !== null && $this->isFilteredSelectAll()) {
+            $this->messageManager->addNoticeMessage((string) __(
+                'Renewed connections may have moved outside your filters. Clear the filters and revoke any current'
+                . ' entries you still want to end.'
+            ));
+        }
+
         if ($skipped > 0) {
             $this->messageManager->addNoticeMessage((string) __(
                 'Some selected connections were renewed or already revoked after the list was loaded. Reload the'
@@ -117,5 +124,19 @@ class MassRevoke extends Action implements HttpPostActionInterface
         }
 
         return $redirect->setPath('*/*/index');
+    }
+
+    /**
+     * Whether the request is a "Select All" (it posts `excluded`) with grid filters applied.
+     *
+     * @return bool
+     */
+    private function isFilteredSelectAll(): bool
+    {
+        $request = $this->getRequest();
+        $filters = $request->getParam('filters');
+        return $request->getParam('excluded') !== null
+            && is_array($filters)
+            && array_diff(array_keys($filters), ['placeholder']) !== [];
     }
 }

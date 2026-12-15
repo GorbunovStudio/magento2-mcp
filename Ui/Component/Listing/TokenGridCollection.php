@@ -18,7 +18,7 @@ use Psr\Log\LoggerInterface as Logger;
 /**
  * Data source of the connections grid: every `magebit_mcp_token` column except the token hash, which the grid
  * never shows and which should not travel to the browser in its JSON. A user whose role lacks the MCP Connections
- * permission gets only their own connections.
+ * permission gets only their own connections that are not revoked.
  */
 class TokenGridCollection extends SearchResult
 {
@@ -84,7 +84,9 @@ class TokenGridCollection extends SearchResult
     {
         $ownUserId = $this->ownerGuard?->ownOnlyUserId();
         if ($ownUserId !== null) {
-            $this->getSelect()->where('main_table.admin_user_id = ?', $ownUserId);
+            $this->getSelect()
+                ->where('main_table.admin_user_id = ?', $ownUserId)
+                ->where('main_table.revoked_at IS NULL');
         }
         parent::_renderFiltersBefore();
     }
