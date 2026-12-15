@@ -130,7 +130,7 @@ Tool surface: repeat `--tool` for an explicit list, or pass `--allow-all-tools` 
 Who may consent:
 
 - Default (`--auth-mode personal`) — every admin authorizes for themselves and gets their own token. Narrow it with `--allowed-admin-user <username>` or `--allowed-admin-role "<role name>"`, repeatable.
-- `--auth-mode shared --service-admin-user <username>` — every consent issues a token bound to that one admin. Use it for an organization-wide connector.
+- `--auth-mode shared --service-admin-user <username>` — every consent issues a token bound to that one admin. Use it for an organization-wide connector. It is refused while *Stores → Configuration → Magebit → MCP Server → OAuth 2.1 → Allow Shared Organization Connectors* is No (`magebit_mcp/oauth/allow_shared_connectors`, Yes by default).
 
 Add `--disabled` to register a client without switching it on.
 

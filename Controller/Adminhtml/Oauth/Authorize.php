@@ -8,7 +8,6 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Controller\Adminhtml\Oauth;
 
-use Magebit\Mcp\Api\Data\OAuth\ClientInterface;
 use Magebit\Mcp\Api\LoggerInterface;
 use Magebit\Mcp\Exception\OAuthException;
 use Magebit\Mcp\Model\OAuth\AdminAuthorizationDecision;
@@ -21,9 +20,9 @@ use Magebit\Mcp\Model\OAuth\FormActionCspWhitelister;
 use Magebit\Mcp\Model\OAuth\InlineErrorRenderer;
 use Magebit\Mcp\Model\OAuth\PkceVerifier;
 use Magebit\Mcp\Model\OAuth\RedirectUriValidator;
-use Magebit\Mcp\Model\OAuth\Scope;
 use Magebit\Mcp\Model\OAuth\ScopeValidator;
 use Magebit\Mcp\Model\OAuth\ToolGrantResolver;
+use Magebit\Mcp\Model\Url\PublicUrlBuilder;
 use Magento\Backend\App\Action;
 use Magento\Backend\App\Action\Context;
 use Magento\Framework\App\Action\HttpGetActionInterface;
@@ -38,7 +37,8 @@ use Magento\Framework\View\Result\PageFactory;
 /**
  * Adminhtml consent screen — reached only via the public authorize controller.
  * The granted tool set is the intersection of the client's allowed-tools, the
- * admin's role, and the form's tick selection.
+ * served tools, the admin's role, and the user's tool choice; the write flag is
+ * the user's separate "Allow changes" choice.
  */
 class Authorize extends Action implements HttpGetActionInterface, HttpPostActionInterface
 {
@@ -63,6 +63,7 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
      * @param InlineErrorRenderer $inlineErrorRenderer
      * @param AdminAuthorizationGate $adminAuthorizationGate
      * @param FormActionCspWhitelister $formActionCspWhitelister
+     * @param PublicUrlBuilder $urlBuilder
      * @param LoggerInterface $logger
      */
     public function __construct(
@@ -77,6 +78,7 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
         private readonly InlineErrorRenderer $inlineErrorRenderer,
         private readonly AdminAuthorizationGate $adminAuthorizationGate,
         private readonly FormActionCspWhitelister $formActionCspWhitelister,
+        private readonly PublicUrlBuilder $urlBuilder,
         private readonly LoggerInterface $logger
     ) {
         parent::__construct($context);
@@ -152,6 +154,7 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
         $block = $page->getLayout()->getBlock('mcp.oauth.authorize.consent');
         if ($block instanceof AbstractBlock) {
             $block->setData('oauth_client', $client);
+            $block->setData('redirect_uri', ConsentParamsResolver::stringFromParams($params, 'redirect_uri'));
             $block->setData('current_url', $this->_url->getCurrentUrl());
             $block->setData('requested_scopes', $requestedScopes);
             $block->setData('pre_ticked_tools', $preTicked);
@@ -231,32 +234,23 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
         $tickedTools = $this->consentParamsResolver->parseSubmittedToolNames(
             is_array($rawResources) ? $rawResources : null
         );
-        $grantedTools = $this->toolGrantResolver->intersect($client->getAllowedTools(), $tickedTools, $admin);
-        if ($grantedTools === []) {
-            // Admin un-ticked everything → equivalent to deny.
+        // A post without a tool choice is treated as a selection, which grants nothing unless tools are ticked.
+        $toolChoice = $this->getRequest()->getParam('tool_choice') === 'all' ? 'all' : 'selected';
+        $allowChanges = $this->getRequest()->getParam('allow_changes') === '1';
+        $grant = $this->toolGrantResolver->resolveConsent(
+            $client->getAllowedTools(),
+            $toolChoice,
+            $tickedTools,
+            $allowChanges,
+            $admin
+        );
+        if ($grant === null) {
+            // No tools granted (nothing ticked, or none the role may be granted) → equivalent to deny.
             return $this->redirectToClient($redirectUri, [
                 'error' => 'access_denied',
                 'error_description' => 'No tools were approved.',
                 'state' => $state,
             ]);
-        }
-
-        // When the client opts into "all current + future tools" and the admin accepts the
-        // maximal grant their role permits, forward the wildcard sentinel onto the auth
-        // code so the issued token is recorded as wildcard (NULL scopes_json) rather than
-        // a snapshot — new tools shipped by satellite modules then auto-apply. The OAuth
-        // protocol scope on the auth code stays the snapshot summary so the issued
-        // token's allow_writes flag reflects what the admin could actually do at consent
-        // time (a role elevation later still requires a fresh authorize flow).
-        $grantedToolsForIssue = $grantedTools;
-        $grantedScopeString = $this->toolGrantResolver->summarizeScope($grantedTools);
-        if (ToolGrantResolver::isWildcard($client->getAllowedTools())
-            && $this->toolGrantResolver->grantsAllAdminAccessibleTools($grantedTools, $admin)
-        ) {
-            $grantedToolsForIssue = [ClientInterface::ALLOW_ALL_TOOLS_SENTINEL];
-        }
-        if ($grantedScopeString === '') {
-            $grantedScopeString = Scope::READ->value;
         }
 
         $clientPk = $client->getId();
@@ -279,8 +273,8 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
                     'code_challenge_method',
                     PkceVerifier::METHOD_S256
                 ),
-                scope: $grantedScopeString,
-                grantedTools: $grantedToolsForIssue
+                scope: $grant['scope'],
+                grantedTools: $grant['tools']
             );
         } catch (OAuthException $e) {
             return $this->redirectToClient($redirectUri, [
@@ -293,7 +287,7 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
         $this->logger->info('OAuth authorization code issued.', [
             'client_id' => $client->getClientId(),
             'admin_user_id' => $adminUserId,
-            'tool_count' => count($grantedTools),
+            'tool_count' => count($grant['tools']),
         ]);
 
         return $this->redirectToClient($redirectUri, ['code' => $code, 'state' => $state]);
@@ -307,6 +301,8 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
     private function redirectToClient(string $redirectUri, array $params): HttpResponse
     {
         $separator = str_contains($redirectUri, '?') ? '&' : '?';
+        // RFC 9207: every response names the issuer.
+        $params['iss'] = $this->urlBuilder->getIssuerUrl();
         $clean = array_filter($params, static fn (mixed $v): bool => $v !== null && $v !== '');
         $query = http_build_query($clean);
         $response = $this->httpResponse();

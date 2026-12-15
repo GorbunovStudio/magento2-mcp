@@ -16,6 +16,8 @@ use Magebit\Mcp\ViewModel\Oauth\Authorize\ConsentViewModel;
 $viewModel = $block->getData('view_model');
 /** @var Client|null $client */
 $client = $block->getData('oauth_client');
+/** @var string $redirectUri */
+$redirectUri = $block->getData('redirect_uri') ?? '';
 /** @var string $currentUrl */
 $currentUrl = $block->getData('current_url') ?? '';
 /** @var array<int, string> $preTicked */
@@ -29,6 +31,8 @@ $serviceAdminName = $viewModel->getServiceAdminDisplayName($client);
 <div class="mcp-oauth-consent">
     <h1>Authorize MCP access</h1>
     <p><strong><?= $escaper->escapeHtml($viewModel->getClientLabel($client)) ?></strong> wants to access your Magento store on your behalf.</p>
+    <p class="mcp-oauth-consent__redirect">After your decision you are sent back to
+        <code><?= $escaper->escapeHtml($redirectUri) ?></code></p>
     <?php if ($isSharedMode): ?>
         <div class="mcp-oauth-consent__shared-banner">
             <strong>This is a shared organization connector.</strong>
@@ -42,28 +46,40 @@ $serviceAdminName = $viewModel->getServiceAdminDisplayName($client);
             <?php endif; ?>
         </div>
     <?php endif; ?>
-    <p>Tick the tools you want to grant. Untick anything you don't want this client to have. The token issued will be limited to what you approve here, and to what your admin role would normally permit.</p>
+    <p>The token issued is limited to what you approve here, and to what your admin role permits on each call.</p>
 
     <form method="post" id="mcp-oauth-consent-form" action="<?= $escaper->escapeUrl($currentUrl) ?>">
         <input type="hidden" name="form_key" value="<?= $escaper->escapeHtmlAttr($block->getFormKey()) ?>"/>
 
         <fieldset class="mcp-oauth-consent__fieldset">
-            <legend class="mcp-oauth-consent__legend">Requested tools</legend>
-            <?php if ($tree === []): ?>
-                <p class="mcp-oauth-consent__empty">No registered MCP tools could be loaded.</p>
-            <?php else: ?>
-                <div class="tree x-tree"
-                     id="magebit-mcp-consent-tree"
-                     data-mage-init='<?= $escaper->escapeHtmlAttr($viewModel->getWidgetOptionsJson($client, $preTicked)) ?>'></div>
-            <?php endif; ?>
+            <legend class="mcp-oauth-consent__legend">Tools</legend>
+            <input type="radio" id="mcp-tool-choice-all" name="tool_choice" value="all" checked="checked"/>
+            <label for="mcp-tool-choice-all">All tools my role allows, now and later</label><br/>
+            <input type="radio" id="mcp-tool-choice-selected" name="tool_choice" value="selected"/>
+            <label for="mcp-tool-choice-selected">Only the tools I select</label>
+            <div class="mcp-oauth-consent__tree">
+                <?php if ($tree === []): ?>
+                    <p class="mcp-oauth-consent__empty">No registered MCP tools could be loaded.</p>
+                <?php else: ?>
+                    <div class="tree x-tree"
+                         id="magebit-mcp-consent-tree"
+                         data-mage-init='<?= $escaper->escapeHtmlAttr($viewModel->getWidgetOptionsJson($client, $preTicked)) ?>'></div>
+                <?php endif; ?>
+            </div>
         </fieldset>
 
-        <p class="mcp-oauth-consent__note">
-            Note: write tools also require the server-wide <em>Allow Write Tools</em> setting to be enabled.
-        </p>
+        <fieldset class="mcp-oauth-consent__fieldset">
+            <legend class="mcp-oauth-consent__legend">Changes</legend>
+            <input type="checkbox" id="mcp-allow-changes" name="allow_changes" value="1" checked="checked"/>
+            <label for="mcp-allow-changes">Allow changes through this connection</label>
+            <p class="mcp-oauth-consent__note">
+                Each change still needs your role's permission and a preview before it is applied.
+                Write tools also require the server-wide <em>Allow Write Tools</em> setting to be enabled.
+            </p>
+        </fieldset>
 
         <button type="submit" name="oauth_action" value="approve"
-                class="mcp-oauth-consent__button mcp-oauth-consent__button--approve">Approve selected</button>
+                class="mcp-oauth-consent__button mcp-oauth-consent__button--approve">Approve</button>
         <button type="submit" name="oauth_action" value="deny"
                 class="mcp-oauth-consent__button mcp-oauth-consent__button--deny">Deny</button>
     </form>

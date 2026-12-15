@@ -32,7 +32,6 @@ class AccessTokenIssuer
      * @param TokenGenerator $tokenGenerator
      * @param TokenHasher $tokenHasher
      * @param ModuleConfig $config
-     * @param ToolGrantResolver $toolGrantResolver
      */
     public function __construct(
         private readonly TokenFactory $tokenFactory,
@@ -41,8 +40,7 @@ class AccessTokenIssuer
         private readonly RefreshTokenRepository $refreshTokenRepository,
         private readonly TokenGenerator $tokenGenerator,
         private readonly TokenHasher $tokenHasher,
-        private readonly ModuleConfig $config,
-        private readonly ToolGrantResolver $toolGrantResolver
+        private readonly ModuleConfig $config
     ) {
     }
 
@@ -81,12 +79,8 @@ class AccessTokenIssuer
             ? null
             : array_values($toolNames);
 
-        // NULL toolNames is the OAuth-wildcard token (every tool the admin's role grants).
-        // Echo the maximal protocol scope so refreshes don't strip write access from a
-        // wildcard-issued client.
-        $grantedScope = $normalizedTools === null
-            ? self::wildcardProtocolScope($allowWrites)
-            : ($this->toolGrantResolver->summarizeScope($normalizedTools) ?: null);
+        // The granted scope follows the consent's "Allow changes" choice, whichever tools are granted.
+        $grantedScope = self::protocolScope($allowWrites);
 
         $token = $this->tokenFactory->create();
         $token->setAdminUserId($adminUserId);
@@ -133,9 +127,9 @@ class AccessTokenIssuer
 
     /**
      * @param bool $allowWrites
-     * @return string Protocol scope summary for wildcard tokens.
+     * @return string Protocol scope echoed to the client.
      */
-    private static function wildcardProtocolScope(bool $allowWrites): string
+    private static function protocolScope(bool $allowWrites): string
     {
         return $allowWrites
             ? Scope::READ->value . ' ' . Scope::WRITE->value

@@ -24,10 +24,10 @@ use Magento\Framework\Stdlib\DateTime\DateTime;
 class AuthorizeHandoffStorage
 {
     /**
-     * Long enough for an admin login (with 2FA), short enough that a stolen URL
-     * cannot be replayed from a proxy log.
+     * Long enough for an admin login with two-factor authentication. The handoff
+     * stays single-use, so a URL from a proxy log cannot be replayed after the decision.
      */
-    public const DEFAULT_TTL_SECONDS = 60;
+    public const DEFAULT_TTL_SECONDS = 600;
 
     private const TABLE = 'magebit_mcp_oauth_authorize_handoff';
 

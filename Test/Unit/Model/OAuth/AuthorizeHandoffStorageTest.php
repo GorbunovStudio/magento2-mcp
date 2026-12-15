@@ -70,6 +70,21 @@ class AuthorizeHandoffStorageTest extends TestCase
         $this->storage->store('plaintext-nonce', ['client_id' => 'abc', 'state' => 'xyz']);
     }
 
+    public function testStoreKeepsTheHandoffForTenMinutes(): void
+    {
+        $this->hasher->method('hash')->willReturn('h:nonce');
+        $before = time();
+        $this->dateTime->expects(self::once())->method('gmtDate')
+            ->with(null, self::callback(
+                static fn (int $expiry): bool => $expiry >= $before + 600 && $expiry <= time() + 600
+            ))
+            ->willReturn('2026-04-28 12:10:00');
+
+        $this->storage->store('nonce', ['client_id' => 'abc']);
+
+        self::assertSame(600, AuthorizeHandoffStorage::DEFAULT_TTL_SECONDS);
+    }
+
     public function testPeekReturnsParamsAndKeepsRow(): void
     {
         $this->hasher->method('hash')->willReturn('h:nonce');

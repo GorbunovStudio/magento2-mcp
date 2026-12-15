@@ -365,7 +365,7 @@ bin/magento magebit:mcp:oauth:client:create \
   --tool catalog.product.list --tool sales.order.get
 ```
 
-Pick the tool surface with repeated `--tool` flags, or `--allow-all-tools` to also cover tools installed later. `--auth-mode shared --service-admin-user <username>` pins every consent to one admin instead of letting each admin authorize for themselves; in the default personal mode, `--allowed-admin-user` / `--allowed-admin-role` narrow who may consent at all. Add `--disabled` to register a client without switching it on.
+Pick the tool surface with repeated `--tool` flags, or `--allow-all-tools` to also cover tools installed later. `--auth-mode shared --service-admin-user <username>` pins every consent to one admin instead of letting each admin authorize for themselves (refused while *Stores → Configuration → Magebit → MCP Server → OAuth 2.1 → Allow Shared Organization Connectors* is No); in the default personal mode, `--allowed-admin-user` / `--allowed-admin-role` narrow who may consent at all. Add `--disabled` to register a client without switching it on.
 
 The client secret is printed once and is never recoverable afterwards — only its hash is stored. Manage clients with:
 
