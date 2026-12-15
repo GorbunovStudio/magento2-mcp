@@ -32,6 +32,10 @@ Admin users whose role has both the connect permission and the MCP Connections p
 - **WHEN** an Admin user without the MCP Connections permission requests the delete or the new-connection action
 - **THEN** Magento refuses the action and nothing changes
 
+#### Scenario: Own-only user's page
+- **WHEN** an Admin user without the MCP Connections permission opens the page
+- **THEN** the page offers no "New Connection" button and no Delete link on the rows
+
 ### Requirement: A revoke confirms only a connection it ended
 A revoke SHALL confirm only a connection row that was still active and that this action revoked. A row that was already revoked, because the client renewed the connection after the list was loaded or someone revoked it meanwhile, SHALL NOT be reported as revoked. The single action SHALL show one error that asks the user to reload the list and revoke the connection's current entry. The mass action SHALL leave such rows out of its count and show that request once.
 
