@@ -76,6 +76,14 @@ The grid is reused rather than a second page built:
 
 `TokenRepository::revoke()` stays idempotent: `RefreshTokenRotator`, `AccessTokenIssuer` and `TokenRevokeCommand` rely on that. The two grid controllers check the row instead. `Revoke` loads the token and, when it is already revoked, adds one error, "Connection #%1 was renewed or revoked after the list was loaded. Reload the list and revoke the connection's current entry.", and redirects without revoking. `MassRevoke` skips already-revoked rows, counts only the rows it revoked, and adds one notice when it skipped any: "Some selected connections were renewed or already revoked after the list was loaded. Reload the list and revoke their current entries." Neither follows the refresh chain or locks rows.
 
+### Turned-off tools on the Tool Management page and in the ACL check
+
+The Tool Management page and its `Toggle` action write `magebit_mcp/tools/disabled` to the database through `DisabledTools::setDisabled()`. When the deployment configuration sets that path, Magento reads the pinned value and ignores the database. A toggle then changes nothing but still confirms the change, and the page keeps listing tools the store has turned off for good.
+
+- `ToolManagement` and `Toggle` ask Magento's `Magento\Config\Model\Config\Reader\Source\Deployed\SettingChecker::isReadOnly('magebit_mcp/tools/disabled', 'default')`. The same check locks a pinned field in Stores > Configuration, and it covers `config.php`, `env.php` and environment variables. `ToolManagement` exposes it as `isListPinned()`, and `getModules()` skips tools in `DisabledTools::getAll()` while it is true. The template then shows the note above the tables and no Enable or Disable form. `Toggle` adds one error and redirects before `setDisabled()` while it is true.
+- `ValidateAclCommand` skips a tool for which `DisabledTools::isDisabled()` is true before checking its resources. A turned-off tool cannot be served, so its resource is irrelevant. A store can then mark the resource `disabled="true"` in its own `acl.xml`. Magento's `TreeBuilder` drops such a resource from the resource provider, which the role editor, the client and connection forms (`ToolResourceTree`) and the consent page all read, and from the merged ACL.
+- A tool whose resource is undeclared is safe only while it is turned off. Magento's `Authorization\Policy\Acl` answers an undeclared resource with the role's answer for all resources, so a role with all resources would pass the tool's ACL check. `ToolsListHandler` and `ToolsCallHandler` check `DisabledTools` before the ACL, so a turned-off tool never reaches that check. A store that disables a tool's resource must keep the tool on its turned-off list. The README's `validate-acl` paragraph says so.
+
 ### `role` in `system.whoami`
 
 `WhoAmI::execute()` adds `role`, the role name from the Admin user on the authenticated context (`User::getRole()->getRoleName()`), to its payload.

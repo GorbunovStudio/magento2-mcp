@@ -16,6 +16,7 @@ Beyond OAuth, the store needs a few general changes that belong with the code th
 - **A setting that turns off shared organization connectors.** On by default, as upstream; when off, no OAuth client can be saved in shared mode.
 - **Own connections on the Connections page.** Users with the connect permission open the existing MCP Connections page and see and revoke only their own connections that are not revoked, so the entries each token renewal leaves behind do not bury them; users who also have the MCP Connections permission keep seeing and managing everyone's.
 - **No false revoke confirmation.** Revoking a connection row that a refresh renewed, or that was revoked meanwhile, says so and asks to revoke the current entry; a mass revoke leaves such rows out and says so once.
+- **Turned-off tools out of the way.** While the list of turned-off tools is pinned in the deployment configuration, the Tool Management page leaves those tools out and changes nothing, instead of confirming toggles that have no effect. `magebit:mcp:tools:validate-acl` ignores turned-off tools, so a store can hide their ACL resources from the role editor and the tool trees.
 - **`system.whoami` names the role.**
 - **`system.config.get` for everyday reads.** It reads one field, a group, or one field across a section's groups, at one scope or across every website or store view, with summary and full detail levels and option labels. Encrypted, password and secret-like settings come back only as set or not set. Long values come back in parts. The reading is a service other modules can build named settings reads on.
 - **Shared result limits.** Next to the existing `Pagination` schema preset, helpers for page defaults, `count_only`, paged result fields and long values in parts, used by `system.config.get` and available to every tool.
@@ -32,6 +33,7 @@ Beyond OAuth, the store needs a few general changes that belong with the code th
 - `oauth-authorization`: How the OAuth authorization server accepts clients, validates authorization and token requests, and answers them: public clients, shared connectors, the `resource` check, `iss`, loopback redirect URI matching, the handoff lifetime and the discovery metadata.
 - `oauth-consent`: What the consent page shows and records, and how the recorded choices bound the issued and refreshed tokens.
 - `connection-management`: Who sees and revokes which connections on the MCP Connections page, and what a revoke reports.
+- `tool-management`: What the Tool Management page lists and changes while the list of turned-off tools is pinned, and how the ACL check treats turned-off tools.
 - `system-tools`: What `system.whoami` and `system.config.get` return and who may call them.
 - `tool-result-limits`: The shared rules that keep tool results bounded: paging, counts, detail levels and long values.
 - `mcp-endpoint`: How the `/mcp` endpoint answers HTTP methods other than POST.
@@ -43,7 +45,7 @@ None. The repository has no specs yet.
 
 ## Impact
 
-- Code: the public and Admin `authorize` controllers, the `token` controller, `RedirectUriValidator`, `AuthorizeHandoffStorage`, the authorization server metadata, the consent template and its view model, `ToolGrantResolver`, `AccessTokenIssuer`, `RefreshTokenRotator`, the OAuth client create form and its save action, `AuthorizationOptionsValidator`, the token grid's index, revoke and mass-revoke controllers, its collection and actions column, `ConnectionOwnerGuard`, the Admin menu, `Tool/System/WhoAmI`, `Tool/System/ConfigGet` and a new `Model/Config/ConfigReader` service, new result helpers next to `Model/Tool/Schema/Preset/Pagination`, `Controller/Index/Index.php`, `etc/adminhtml/system.xml`, `etc/config.xml` and `composer.json`.
+- Code: the public and Admin `authorize` controllers, the `token` controller, `RedirectUriValidator`, `AuthorizeHandoffStorage`, the authorization server metadata, the consent template and its view model, `ToolGrantResolver`, `AccessTokenIssuer`, `RefreshTokenRotator`, the OAuth client create form and its save action, `AuthorizationOptionsValidator`, the token grid's index, revoke and mass-revoke controllers, its collection and actions column, `ConnectionOwnerGuard`, the Admin menu, the Tool Management view model, template and toggle action, `ValidateAclCommand`, `Tool/System/WhoAmI`, `Tool/System/ConfigGet` and a new `Model/Config/ConfigReader` service, new result helpers next to `Model/Tool/Schema/Preset/Pagination`, `Controller/Index/Index.php`, `etc/adminhtml/system.xml`, `etc/config.xml` and `composer.json`.
 - No database schema change: a public client stores an empty secret hash in the existing column.
 - Behaviour changes for existing installs: the consent page, the stricter `resource` check, the shape of `system.config.get` results, and the revoke messages. Existing confidential clients and existing tokens keep working.
 - Dependency: `magebitcom/magento2-core` is no longer required.
