@@ -50,7 +50,8 @@ class ApplyTest extends ChangeToolTestCase
             $this->resource,
             $this->rowReader,
             $this->lockManager,
-            $this->dateTime
+            $this->dateTime,
+            $this->disabledTools
         );
     }
 
@@ -136,6 +137,29 @@ class ApplyTest extends ChangeToolTestCase
         $this->tool()->execute(['change_id' => 11]);
     }
 
+    public function testRefusesWhenThePreviewToolWasTurnedOffAfterThePreview(): void
+    {
+        $this->disabledTools->method('isDisabled')->willReturnCallback(
+            static fn (string $tool): bool => $tool === 'support.order_email.preview'
+        );
+        $this->handler->expects(self::never())->method('apply');
+
+        $this->expectException(ForbiddenException::class);
+        $this->tool()->execute(['change_id' => 10]);
+    }
+
+    public function testRevertRefusedWhenTheOriginalPreviewToolWasTurnedOff(): void
+    {
+        $this->rows[11] = $this->row(['change_id' => 11, 'tool' => 'change.revert_preview', 'reverts_change_id' => 10]);
+        $this->disabledTools->method('isDisabled')->willReturnCallback(
+            fn (string $tool): bool => $tool === $this->rows[10]['tool']
+        );
+        $this->handler->expects(self::never())->method('restore');
+
+        $this->expectException(ForbiddenException::class);
+        $this->tool()->execute(['change_id' => 11]);
+    }
+
     public function testAppliesAndRecordsTheChange(): void
     {
         $this->handler->method('snapshot')->willReturnOnConsecutiveCalls(
@@ -167,7 +191,8 @@ class ApplyTest extends ChangeToolTestCase
         self::assertTrue($data['reversible']);
         self::assertSame('new@example.com', $data['changes'][0]['new']);
         self::assertSame(['change_id' => 10, 'entity_type' => 'order_email', 'entity_id' => 42], $result->getAuditSummary());
-        self::assertSame(['order_update_2', 'order_update_1'], $unlocked);
+        // Locks are taken in the handler's order and released in reverse.
+        self::assertSame(['order_update_1', 'order_update_2'], $unlocked);
     }
 
     public function testAppliesWithARenewedTokenOfTheSameClient(): void

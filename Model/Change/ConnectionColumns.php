@@ -39,6 +39,9 @@ class ConnectionColumns
         $context = $this->contextProvider->get();
         $clientId = $context->token->getOAuthClientId();
         $clientName = null;
+        if ($clientId === null) {
+            $clientName = mb_substr('Admin token: ' . $context->token->getName(), 0, 128);
+        }
         if ($clientId !== null) {
             try {
                 $clientName = $this->clientRepository->getById($clientId)->getName();

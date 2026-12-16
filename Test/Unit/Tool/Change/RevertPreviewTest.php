@@ -46,8 +46,20 @@ class RevertPreviewTest extends ChangeToolTestCase
             $this->rowReader,
             $connection,
             $this->dateTime,
-            $moduleConfig
+            $moduleConfig,
+            $this->disabledTools
         );
+    }
+
+    public function testRefusedWhenTheOriginalPreviewToolWasTurnedOff(): void
+    {
+        $this->disabledTools->method('isDisabled')->willReturnCallback(
+            fn (string $tool): bool => $tool === $this->rows[10]['tool']
+        );
+        $this->resource->expects(self::never())->method('insertRow');
+
+        $this->expectException(ForbiddenException::class);
+        $this->tool()->execute(['change_id' => 10]);
     }
 
     public function testMetadataAndContextualResources(): void
@@ -139,6 +151,8 @@ class RevertPreviewTest extends ChangeToolTestCase
         $data = json_decode($result->getContent()[0]['text'], true);
         self::assertSame(11, $data['change_id']);
         self::assertSame(10, $data['reverts_change_id']);
+        self::assertFalse($data['reversible']);
+        self::assertNotEmpty($data['revert_refusal']);
         self::assertSame('a@example.com', $data['changes'][0]['new']);
         self::assertSame('new@example.com', $data['changes'][0]['old']);
         self::assertSame('change.revert_preview', $stored['tool']);

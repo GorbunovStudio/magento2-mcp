@@ -31,8 +31,9 @@ interface ChangeHandlerInterface
     public function getAclResources(): array;
 
     /**
-     * Names of the locks `change.apply` takes before the transaction. Read from the database, so call it outside
-     * the transaction.
+     * Names of the locks `change.apply` takes before the transaction, in the order to take them: the order the
+     * Admin flow of the same records takes them, so the two cannot deadlock. Read from the database, so call it
+     * outside the transaction.
      *
      * @param int $entityId
      * @param array $payload

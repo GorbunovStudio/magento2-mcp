@@ -20,6 +20,7 @@ use Magebit\Mcp\Model\Auth\AuthenticatedContextProvider;
 use Magebit\Mcp\Model\Change\ChangeHandlerPool;
 use Magebit\Mcp\Model\Change\ChangeRowReader;
 use Magebit\Mcp\Model\ResourceModel\Change as ChangeResource;
+use Magebit\Mcp\Model\Tool\DisabledTools;
 use Magebit\Mcp\Model\Tool\Schema\Builder\IntegerBuilder;
 use Magebit\Mcp\Model\Tool\Schema\Schema;
 use Magebit\Mcp\Model\Tool\ToolResult;
@@ -53,6 +54,7 @@ class Apply implements ToolInterface, ContextualAclAwareInterface
      * @param ChangeRowReader $rowReader
      * @param LockManagerInterface $lockManager
      * @param DateTime $dateTime
+     * @param DisabledTools $disabledTools
      */
     public function __construct(
         private readonly AuthenticatedContextProvider $contextProvider,
@@ -60,7 +62,8 @@ class Apply implements ToolInterface, ContextualAclAwareInterface
         private readonly ChangeResource $resource,
         private readonly ChangeRowReader $rowReader,
         private readonly LockManagerInterface $lockManager,
-        private readonly DateTime $dateTime
+        private readonly DateTime $dateTime,
+        private readonly DisabledTools $disabledTools
     ) {
     }
 
@@ -87,8 +90,8 @@ class Apply implements ToolInterface, ContextualAclAwareInterface
     {
         return 'Apply a pending change by its change ID, exactly as its preview showed it, or apply a revert '
             . 'prepared by change_revert_preview. Only the user and connection that previewed it can apply it, '
-            . 'within 15 minutes, once. It is refused when a record changed since the preview. Returns the change '
-            . 'ID, the changes made and whether the change can be reverted.';
+            . 'before the `expires_at` the preview returned, once. It is refused when a record changed since '
+            . 'the preview. Returns the change ID, the changes made and whether the change can be reverted.';
     }
 
     /**
@@ -154,7 +157,6 @@ class Apply implements ToolInterface, ContextualAclAwareInterface
         $payload = $this->rowReader->decode($row['payload_json'] ?? null);
 
         $locks = $handler->getLockNames($entityId, $payload);
-        sort($locks);
         $acquired = [];
         try {
             foreach ($locks as $lockName) {
@@ -254,15 +256,15 @@ class Apply implements ToolInterface, ContextualAclAwareInterface
         if (!$sameConnection) {
             throw new ForbiddenException('This change was previewed through another connection.');
         }
+        $tools = [$this->rowReader->string($row, 'tool')];
+        $originalId = $this->rowReader->intOrNull($row, 'reverts_change_id');
+        $original = $originalId === null ? null : $this->resource->fetch($originalId);
+        if ($original !== null) {
+            $tools[] = $this->rowReader->string($original, 'tool');
+        }
         $scopes = $context->token->getScopes();
-        if ($scopes !== null) {
-            $tools = [$this->rowReader->string($row, 'tool')];
-            $originalId = $this->rowReader->intOrNull($row, 'reverts_change_id');
-            $original = $originalId === null ? null : $this->resource->fetch($originalId);
-            if ($original !== null) {
-                $tools[] = $this->rowReader->string($original, 'tool');
-            }
-            if (array_diff($tools, $scopes) !== []) {
+        foreach ($tools as $tool) {
+            if ($this->disabledTools->isDisabled($tool) || ($scopes !== null && !in_array($tool, $scopes, true))) {
                 throw new ForbiddenException('This connection does not offer the tool that previewed the change.');
             }
         }

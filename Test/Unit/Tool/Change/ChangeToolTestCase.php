@@ -14,6 +14,7 @@ use Magebit\Mcp\Model\Auth\AuthenticatedContext;
 use Magebit\Mcp\Model\Auth\AuthenticatedContextProvider;
 use Magebit\Mcp\Model\Change\ChangeHandlerPool;
 use Magebit\Mcp\Model\Change\ChangeRowReader;
+use Magebit\Mcp\Model\Tool\DisabledTools;
 use Magebit\Mcp\Model\ResourceModel\Change as ChangeResource;
 use Magento\Framework\DB\Adapter\Pdo\Mysql;
 use Magento\Framework\Stdlib\DateTime\DateTime;
@@ -34,6 +35,7 @@ abstract class ChangeToolTestCase extends TestCase
     protected MockObject&Mysql $db;
     protected MockObject&ChangeHandlerInterface $handler;
     protected MockObject&DateTime $dateTime;
+    protected MockObject&DisabledTools $disabledTools;
     protected ChangeHandlerPool $pool;
     protected ChangeRowReader $rowReader;
 
@@ -52,6 +54,7 @@ abstract class ChangeToolTestCase extends TestCase
         $this->contextProvider = new AuthenticatedContextProvider();
         $this->contextProvider->set(new AuthenticatedContext($this->token, $user));
 
+        $this->disabledTools = $this->createMock(DisabledTools::class);
         $this->db = $this->createMock(Mysql::class);
         $this->resource = $this->createMock(ChangeResource::class);
         $this->resource->method('connection')->willReturn($this->db);

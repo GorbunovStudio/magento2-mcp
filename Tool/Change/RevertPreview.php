@@ -20,6 +20,7 @@ use Magebit\Mcp\Model\Change\ChangeRowReader;
 use Magebit\Mcp\Model\Change\ConnectionColumns;
 use Magebit\Mcp\Model\Config\ModuleConfig;
 use Magebit\Mcp\Model\ResourceModel\Change as ChangeResource;
+use Magebit\Mcp\Model\Tool\DisabledTools;
 use Magebit\Mcp\Model\Tool\Schema\Builder\IntegerBuilder;
 use Magebit\Mcp\Model\Tool\Schema\Schema;
 use Magebit\Mcp\Model\Tool\ToolResult;
@@ -42,6 +43,8 @@ class RevertPreview implements ToolInterface, ContextualAclAwareInterface
      * @param ChangeRowReader $rowReader
      * @param ConnectionColumns $connectionColumns
      * @param DateTime $dateTime
+     * @param ModuleConfig $moduleConfig
+     * @param DisabledTools $disabledTools
      */
     public function __construct(
         private readonly AuthenticatedContextProvider $contextProvider,
@@ -50,7 +53,8 @@ class RevertPreview implements ToolInterface, ContextualAclAwareInterface
         private readonly ChangeRowReader $rowReader,
         private readonly ConnectionColumns $connectionColumns,
         private readonly DateTime $dateTime,
-        private readonly ModuleConfig $moduleConfig
+        private readonly ModuleConfig $moduleConfig,
+        private readonly DisabledTools $disabledTools
     ) {
     }
 
@@ -76,7 +80,7 @@ class RevertPreview implements ToolInterface, ContextualAclAwareInterface
     public function getDescription(): string
     {
         return 'Prepare restoring the before values of an applied change, by its change ID. Returns what the '
-            . 'revert would change and a new change ID that change_apply applies within 15 minutes. It is '
+            . 'revert would change and a new change ID that change_apply applies before the returned `expires_at`. It is '
             . 'refused for a change that cannot be reverted, one that was already reverted, a revert, and a '
             . 'change whose records changed since it was applied.';
     }
@@ -195,6 +199,8 @@ class RevertPreview implements ToolInterface, ContextualAclAwareInterface
                 'change_id' => $revertChangeId,
                 'reverts_change_id' => $changeId,
                 'expires_at' => $expiresAt,
+                'reversible' => false,
+                'revert_refusal' => $refusal,
                 'changes' => $changes,
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
             ['change_id' => $revertChangeId, 'reverts_change_id' => $changeId]
@@ -209,7 +215,7 @@ class RevertPreview implements ToolInterface, ContextualAclAwareInterface
     private function assertToolOffered(string $tool): void
     {
         $scopes = $this->contextProvider->get()->token->getScopes();
-        if ($scopes !== null && !in_array($tool, $scopes, true)) {
+        if ($this->disabledTools->isDisabled($tool) || ($scopes !== null && !in_array($tool, $scopes, true))) {
             throw new ForbiddenException('This connection does not offer the tool that made the change.');
         }
     }
