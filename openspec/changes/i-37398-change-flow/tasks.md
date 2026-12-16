@@ -12,7 +12,8 @@ Unit tests and PHPStan run in a Magento project that has this branch installed a
 - [ ] 2.1 Add `Tool/Change/Apply` (`change.apply`) as design.md describes, with `Magebit_Mcp::tool_change_apply` in `etc/acl.xml`, its `ToolRegistry` entry and the `change` domain label. Cover it with unit tests:
   - `getContextualAclResources()` for a known, unknown and malformed ID;
   - refusal of another user, another client, another token without a client, a tool outside the token selection, an expired row and an applied row;
-  - refusal by the locked reread of a row applied, deleted or expired while waiting for the locks;
+  - refusal by the locked reread of a row applied or deleted while waiting for the locks;
+  - refusal of a row that expires while waiting for the locks, and of one that expires while `snapshot()` waits, with the handler's `apply()` not called;
   - for a revert row, refusal when the original preview tool is outside the token selection or the original already has another applied revert;
   - an apply with a renewed token of the same client;
   - a stale snapshot refused;

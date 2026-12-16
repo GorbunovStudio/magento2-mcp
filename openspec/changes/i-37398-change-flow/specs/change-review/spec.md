@@ -38,14 +38,14 @@ A preview tool SHALL validate the requested change and, when it is valid, save i
 - **THEN** the call is refused and nothing changes
 
 ### Requirement: A pending change is applied at most once and only in time
-`change.apply` SHALL refuse a change ID that is unknown, already applied, or past its expiry time, judged after it has taken the change's locks. Of two concurrent applies of one pending change, at most one SHALL succeed.
+`change.apply` SHALL refuse a change ID that is unknown, already applied, or past its expiry time, judged after it has taken the change's locks and read its records, immediately before it changes anything. Of two concurrent applies of one pending change, at most one SHALL succeed.
 
 #### Scenario: Expired change
 - **WHEN** staff apply a change more than 15 minutes after its preview
 - **THEN** the call is refused with a message to preview again
 
 #### Scenario: The change expires while apply waits for a lock
-- **WHEN** an apply starts before the expiry time and gets the change's locks after it
+- **WHEN** an apply starts before the expiry time and gets the change's locks, or finishes reading its records, after it
 - **THEN** the call is refused with a message to preview again, and nothing changes
 
 #### Scenario: Second apply
