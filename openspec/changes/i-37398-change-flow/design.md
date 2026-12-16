@@ -69,9 +69,21 @@ Rows are plain arrays that `Model/ResourceModel/Change` reads and writes, with n
 ### `ChangePlanner`
 
 1. It takes the handler from the pool, then `snapshot($entityId, $payload)` and `diff()` and `getRevertRefusal()` on that one snapshot, and the connection from `AuthenticatedContextProvider`.
-2. It stores the row with `acl_resources_json` = the preview tool's `getAclResource()` plus the handler's `getAclResources()`, and `expires_at` 15 minutes ahead.
+2. It stores the row with `acl_resources_json` = the preview tool's `getAclResource()` plus the handler's `getAclResources()`, and `expires_at` one pending-change lifetime ahead (see "Pending-change lifetime setting").
 
 An unknown entity type is a programming error and throws.
+
+### Pending-change lifetime setting
+
+A field next to **Allow Write Tools**, following the existing **Max Request Body (KB)** field:
+
+- **Path:** `magebit_mcp/general/change_lifetime_minutes`.
+- **Admin:** Stores > Configuration > Magebit > MCP Server > General > **Pending Change Lifetime (minutes)**. It is a text field with `sortOrder="22"`, at default scope only (`showInDefault="1" showInWebsite="0" showInStore="0"`). The comment reads: "How long a previewed change can be applied with `change.apply`. Default `15`. Clamped to 1–60. Changing it affects only previews made afterwards."
+- **Default:** `<change_lifetime_minutes>15</change_lifetime_minutes>` under `general` in `etc/config.xml`.
+- **Reading:** `ModuleConfig::getChangeLifetimeSeconds()`, with the constants `XML_PATH_CHANGE_LIFETIME_MINUTES`, `DEFAULT_CHANGE_LIFETIME_MINUTES = 15`, `MIN_CHANGE_LIFETIME_MINUTES = 1` and `MAX_CHANGE_LIFETIME_MINUTES = 60`. A non-scalar value counts as the default, and the result is clamped like `getMaxBodyBytes()`. `ChangePlanner` uses it in place of `LIFETIME_SECONDS`.
+- **Limits:** one minute is the shortest useful window between a preview and its confirmation. An hour keeps a confirmation close to the state staff reviewed, and bounds how long the personal data of a pending row waits for deletion.
+
+Apply keeps comparing the stored `expires_at`, so nothing else changes.
 
 ### `change.apply` (`Tool/Change/Apply`)
 

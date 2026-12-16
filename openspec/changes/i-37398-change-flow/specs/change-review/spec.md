@@ -7,7 +7,7 @@ The shared way MCP tools change store data: a preview shows every change and sav
 ## ADDED Requirements
 
 ### Requirement: A preview saves a pending change
-A preview tool SHALL validate the requested change and, when it is valid, save it as a pending change and return its change ID, its expiry time 15 minutes later, whether it could be reverted and why not, and every record that will change with old and new values, read together with the state that apply checks. A change that fails validation SHALL return the reasons and no change ID. A preview SHALL change no store data and SHALL be allowed on a connection without changes allowed.
+A preview tool SHALL validate the requested change and, when it is valid, save it as a pending change and return its change ID, its expiry time one pending-change lifetime later, whether it could be reverted and why not, and every record that will change with old and new values, read together with the state that apply checks. A change that fails validation SHALL return the reasons and no change ID. A preview SHALL change no store data and SHALL be allowed on a connection without changes allowed.
 
 #### Scenario: Valid change
 - **WHEN** staff preview a valid change
@@ -41,7 +41,7 @@ A preview tool SHALL validate the requested change and, when it is valid, save i
 `change.apply` SHALL refuse a change ID that is unknown, already applied, or past its expiry time, judged after it has taken the change's locks and read its records, immediately before it changes anything. Of two concurrent applies of one pending change, at most one SHALL succeed.
 
 #### Scenario: Expired change
-- **WHEN** staff apply a change more than 15 minutes after its preview
+- **WHEN** staff apply a change more than one pending-change lifetime after its preview
 - **THEN** the call is refused with a message to preview again
 
 #### Scenario: The change expires while apply waits for a lock
@@ -161,3 +161,18 @@ The Admin SHALL show applied changes in a read-only **System > MCP > Changes** g
 - **WHEN** a change was reverted
 - **THEN** its row says that it was reverted and by which change ID, and the revert's row names the change it reverted
 - **AND** a pending revert that was never applied does not mark the change as reverted
+
+### Requirement: The pending-change lifetime is an Admin setting
+The lifetime of a pending change SHALL be a store-wide setting in the MCP Server configuration, in whole minutes from 1 to 60, 15 by default. A value outside that range SHALL count as the nearest limit. A preview SHALL fix its expiry time when it is saved, so a later change of the setting SHALL not move the expiry of pending changes.
+
+#### Scenario: Default lifetime
+- **WHEN** the setting was never changed and staff preview a change
+- **THEN** its expiry time is 15 minutes after the preview
+
+#### Scenario: Changed lifetime
+- **WHEN** an admin sets the lifetime to 5 minutes and staff then preview a change
+- **THEN** its expiry time is 5 minutes after the preview, and an apply after that is refused
+
+#### Scenario: Setting changed while a change is pending
+- **WHEN** an admin changes the lifetime while a change is pending
+- **THEN** that pending change keeps the expiry time it got at its preview

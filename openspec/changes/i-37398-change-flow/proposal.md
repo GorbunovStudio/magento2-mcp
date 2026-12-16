@@ -6,7 +6,7 @@ The module can mark a tool as a write tool and gate it on the store-wide switch 
 
 ## What Changes
 
-- **Pending changes.** A preview tool of any module validates its change and passes it to a shared planner. The planner saves a pending change for the Admin user and the connection, valid for 15 minutes, and returns its change ID with the list of changed values.
+- **Pending changes.** A preview tool of any module validates its change and passes it to a shared planner. The planner saves a pending change for the Admin user and the connection, valid for a lifetime set in the Admin (15 minutes by default), and returns its change ID with the list of changed values.
 - **`change.apply`.** A new write tool that asks for confirmation. It takes only a change ID and applies a pending change once, for the same Admin user and connection; a renewed token of that connection still counts as the same connection. Before the change, it rechecks the permissions under the user's current role, takes the locks the kind of change names, and refuses when the records changed since the preview. A failure rolls everything back and keeps the pending change usable.
 - **Change records.** Every applied change is recorded with the user, client, tool, records, changed values, and the before and after state.
 - **`change.revert_preview`.** A new read tool. It prepares a revert of an applied change that can be reverted and whose records are unchanged since. `change.apply` then applies the revert.
@@ -14,6 +14,7 @@ The module can mark a tool as a write tool and gate it on the store-wide switch 
 - **An extension point for modules.** A module registers a handler for its kind of change: its Magento permissions, locks, snapshot, apply, restore, and whether it can be reverted.
 - New ACL resources: `Magebit_Mcp::tool_change_apply`, `Magebit_Mcp::tool_change_revert_preview` and `Magebit_Mcp::mcp_changes`.
 - A new table, `magebit_mcp_change`.
+- A new setting, **Pending Change Lifetime (minutes)**, in Stores > Configuration > Magebit > MCP Server > General.
 
 ## Capabilities
 
