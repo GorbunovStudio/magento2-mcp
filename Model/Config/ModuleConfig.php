@@ -107,7 +107,7 @@ class ModuleConfig
     public function getChangeLifetimeSeconds(): int
     {
         $value = $this->scopeConfig->getValue(self::XML_PATH_CHANGE_LIFETIME_MINUTES);
-        $minutes = is_scalar($value) ? (int) $value : self::DEFAULT_CHANGE_LIFETIME_MINUTES;
+        $minutes = is_numeric($value) ? (int) $value : self::DEFAULT_CHANGE_LIFETIME_MINUTES;
 
         return min(max($minutes, self::MIN_CHANGE_LIFETIME_MINUTES), self::MAX_CHANGE_LIFETIME_MINUTES) * 60;
     }

@@ -26,6 +26,8 @@ class ModuleConfigChangeLifetimeTest extends TestCase
             'zero clamped to one' => ['0', 60],
             'too long clamped to sixty' => ['120', 3600],
             'non-scalar' => [['x'], 900],
+            'non-numeric text' => ['abc', 900],
+            'empty' => ['', 900],
         ];
     }
 
