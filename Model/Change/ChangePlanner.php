@@ -11,6 +11,7 @@ namespace Magebit\Mcp\Model\Change;
 use JsonException;
 use Magebit\Mcp\Api\ChangePlannerInterface;
 use Magebit\Mcp\Api\ToolInterface;
+use Magebit\Mcp\Model\Config\ModuleConfig;
 use Magebit\Mcp\Model\ResourceModel\Change as ChangeResource;
 use Magento\Framework\Stdlib\DateTime\DateTime;
 
@@ -19,19 +20,19 @@ use Magento\Framework\Stdlib\DateTime\DateTime;
  */
 class ChangePlanner implements ChangePlannerInterface
 {
-    public const LIFETIME_SECONDS = 900;
-
     /**
      * @param ChangeHandlerPool $handlerPool
      * @param ChangeResource $resource
      * @param ConnectionColumns $connectionColumns
      * @param DateTime $dateTime
+     * @param ModuleConfig $moduleConfig
      */
     public function __construct(
         private readonly ChangeHandlerPool $handlerPool,
         private readonly ChangeResource $resource,
         private readonly ConnectionColumns $connectionColumns,
-        private readonly DateTime $dateTime
+        private readonly DateTime $dateTime,
+        private readonly ModuleConfig $moduleConfig
     ) {
     }
 
@@ -48,7 +49,7 @@ class ChangePlanner implements ChangePlannerInterface
         $connection = $this->connectionColumns->get();
 
         $now = $this->dateTime->gmtTimestamp();
-        $expiresAt = $this->dateTime->gmtDate('Y-m-d H:i:s', $now + self::LIFETIME_SECONDS);
+        $expiresAt = $this->dateTime->gmtDate('Y-m-d H:i:s', $now + $this->moduleConfig->getChangeLifetimeSeconds());
         $this->resource->deleteExpiredPending($this->dateTime->gmtDate('Y-m-d H:i:s', $now));
         $changeId = $this->resource->insertRow($connection + [
             'tool' => $previewTool->getName(),

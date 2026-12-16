@@ -13,6 +13,7 @@ use Magebit\Mcp\Exception\ChangeRefusedException;
 use Magebit\Mcp\Exception\ForbiddenException;
 use Magebit\Mcp\Model\Auth\AuthenticatedContext;
 use Magebit\Mcp\Model\Change\ConnectionColumns;
+use Magebit\Mcp\Model\Config\ModuleConfig;
 use Magebit\Mcp\Model\Tool\WriteMode;
 use Magebit\Mcp\Tool\Change\RevertPreview;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -35,13 +36,17 @@ class RevertPreviewTest extends ChangeToolTestCase
             'client_name' => 'Claude', 'token_id' => 7,
         ]);
 
+        $moduleConfig = $this->createMock(ModuleConfig::class);
+        $moduleConfig->method('getChangeLifetimeSeconds')->willReturn(900);
+
         return new RevertPreview(
             $this->contextProvider,
             $this->pool,
             $this->resource,
             $this->rowReader,
             $connection,
-            $this->dateTime
+            $this->dateTime,
+            $moduleConfig
         );
     }
 

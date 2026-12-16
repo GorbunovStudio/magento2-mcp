@@ -14,6 +14,7 @@ use Magebit\Mcp\Api\ToolInterface;
 use Magebit\Mcp\Model\Change\ChangeHandlerPool;
 use Magebit\Mcp\Model\Change\ChangePlanner;
 use Magebit\Mcp\Model\Change\ConnectionColumns;
+use Magebit\Mcp\Model\Config\ModuleConfig;
 use Magebit\Mcp\Model\ResourceModel\Change as ChangeResource;
 use Magento\Framework\Phrase;
 use Magento\Framework\Stdlib\DateTime\DateTime;
@@ -44,11 +45,14 @@ class ChangePlannerTest extends TestCase
         $dateTime = $this->createMock(DateTime::class);
         $dateTime->method('gmtTimestamp')->willReturn(1000);
         $dateTime->method('gmtDate')->willReturnCallback(static fn (string $f, int $t): string => 'T' . $t);
+        $moduleConfig = $this->createMock(ModuleConfig::class);
+        $moduleConfig->method('getChangeLifetimeSeconds')->willReturn(600);
         $this->planner = new ChangePlanner(
             new ChangeHandlerPool(['order_email' => $this->handler]),
             $this->resource,
             $connection,
-            $dateTime
+            $dateTime,
+            $moduleConfig
         );
     }
 
@@ -72,7 +76,7 @@ class ChangePlannerTest extends TestCase
 
         self::assertSame([
             'change_id' => 9,
-            'expires_at' => 'T1900',
+            'expires_at' => 'T1600',
             'reversible' => false,
             'revert_refusal' => 'No way back.',
             'changes' => $diff,
@@ -87,7 +91,7 @@ class ChangePlannerTest extends TestCase
         self::assertSame('{"email":"a"}', $stored['before_json']);
         self::assertSame(['Budsies_Mcp::preview', 'Magento_Sales::actions_view'], json_decode($stored['acl_resources_json'], true));
         self::assertSame('No way back.', $stored['revert_refusal']);
-        self::assertSame('T1900', $stored['expires_at']);
+        self::assertSame('T1600', $stored['expires_at']);
     }
 
     public function testReturnsReversibleWithoutARefusal(): void

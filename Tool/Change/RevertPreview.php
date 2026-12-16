@@ -16,9 +16,9 @@ use Magebit\Mcp\Exception\ChangeRefusedException;
 use Magebit\Mcp\Exception\ForbiddenException;
 use Magebit\Mcp\Model\Auth\AuthenticatedContextProvider;
 use Magebit\Mcp\Model\Change\ChangeHandlerPool;
-use Magebit\Mcp\Model\Change\ChangePlanner;
 use Magebit\Mcp\Model\Change\ChangeRowReader;
 use Magebit\Mcp\Model\Change\ConnectionColumns;
+use Magebit\Mcp\Model\Config\ModuleConfig;
 use Magebit\Mcp\Model\ResourceModel\Change as ChangeResource;
 use Magebit\Mcp\Model\Tool\Schema\Builder\IntegerBuilder;
 use Magebit\Mcp\Model\Tool\Schema\Schema;
@@ -49,7 +49,8 @@ class RevertPreview implements ToolInterface, ContextualAclAwareInterface
         private readonly ChangeResource $resource,
         private readonly ChangeRowReader $rowReader,
         private readonly ConnectionColumns $connectionColumns,
-        private readonly DateTime $dateTime
+        private readonly DateTime $dateTime,
+        private readonly ModuleConfig $moduleConfig
     ) {
     }
 
@@ -167,7 +168,8 @@ class RevertPreview implements ToolInterface, ContextualAclAwareInterface
             }
         }
         $now = $this->dateTime->gmtTimestamp();
-        $expiresAt = $this->dateTime->gmtDate('Y-m-d H:i:s', $now + ChangePlanner::LIFETIME_SECONDS);
+        $lifetime = $this->moduleConfig->getChangeLifetimeSeconds();
+        $expiresAt = $this->dateTime->gmtDate('Y-m-d H:i:s', $now + $lifetime);
         $refusal = 'A revert cannot be reverted; preview the change again.';
         $revertChangeId = $this->resource->insertRow($this->connectionColumns->get() + [
             'tool' => self::TOOL_NAME,
