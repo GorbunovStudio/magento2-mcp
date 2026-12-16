@@ -67,12 +67,13 @@ class ChangeColumnsTest extends TestCase
         $json = json_encode([
             ['record' => 'Order 1', 'field' => 'email', 'old' => 'a@x.com', 'new' => '<b>'],
             ['record' => 'Customer 2', 'field' => 'email', 'old' => 'a@x.com', 'new' => 'b@x.com'],
+            ['record' => 'Order 1', 'field' => 'guest order', 'old' => true, 'new' => false],
         ]);
 
         $items = $column->prepareDataSource(['data' => ['items' => [['diff_json' => $json], ['diff_json' => 'not json']]]]);
 
         self::assertSame(
-            'Order 1 — email: a@x.com → &lt;b&gt;<br>Customer 2 — email: a@x.com → b@x.com',
+            'Order 1 — email: a@x.com → &lt;b&gt;<br>Customer 2 — email: a@x.com → b@x.com<br>Order 1 — guest order: Yes → No',
             $items['data']['items'][0]['diff_json']
         );
         self::assertSame('', $items['data']['items'][1]['diff_json']);

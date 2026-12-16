@@ -88,6 +88,9 @@ class ChangeLines extends Column
      */
     private function text(mixed $value): string
     {
+        if (is_bool($value)) {
+            return $value ? 'Yes' : 'No';
+        }
         if (is_scalar($value)) {
             return (string) $value;
         }
