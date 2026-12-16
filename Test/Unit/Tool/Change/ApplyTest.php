@@ -8,11 +8,14 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Test\Unit\Tool\Change;
 
+use Magebit\Mcp\Api\AppliedChangeResolverInterface;
+use Magebit\Mcp\Api\ChangeHandlerInterface;
 use Magebit\Mcp\Api\Data\ChangeActor;
 use Magebit\Mcp\Api\Data\TokenInterface;
 use Magebit\Mcp\Exception\ChangeRefusedException;
 use Magebit\Mcp\Exception\ForbiddenException;
 use Magebit\Mcp\Model\Auth\AuthenticatedContext;
+use Magebit\Mcp\Model\Change\ChangeHandlerPool;
 use Magebit\Mcp\Model\Change\ChangeRowReader;
 use Magebit\Mcp\Model\ResourceModel\Change as ChangeResource;
 use Magebit\Mcp\Model\Tool\WriteMode;
@@ -160,6 +163,26 @@ class ApplyTest extends ChangeToolTestCase
         $this->tool()->execute(['change_id' => 11]);
     }
 
+    public function testStoresAndReturnsTheChangesAsTheHandlerResolvesThemAfterTheApply(): void
+    {
+        $handler = $this->createMockForIntersectionOfInterfaces([
+            ChangeHandlerInterface::class,
+            AppliedChangeResolverInterface::class,
+        ]);
+        $handler->method('getLockNames')->willReturn([]);
+        $handler->method('snapshot')->willReturnOnConsecutiveCalls(['email' => 'a@example.com'], ['id' => 77]);
+        $handler->expects(self::once())->method('resolveChanges')
+            ->with(json_decode($this->rows[10]['diff_json'], true), ['id' => 77])
+            ->willReturn([['record' => 'Customer 77', 'field' => 'email', 'old' => null, 'new' => 'x']]);
+        $this->pool = new ChangeHandlerPool(['order_email' => $handler]);
+        $resolved = '[{"record":"Customer 77","field":"email","old":null,"new":"x"}]';
+        $this->resource->expects(self::once())->method('markApplied')->with(10, '{"id":77}', self::NOW, $resolved);
+
+        $result = $this->tool()->execute(['change_id' => 10]);
+
+        self::assertSame('Customer 77', json_decode($result->getContent()[0]['text'], true)['changes'][0]['record']);
+    }
+
     public function testAppliesAndRecordsTheChange(): void
     {
         $this->handler->method('snapshot')->willReturnOnConsecutiveCalls(
@@ -173,7 +196,7 @@ class ApplyTest extends ChangeToolTestCase
                 && $a->clientName === 'Claude' && $a->revertsChangeId === null)
         );
         $this->resource->expects(self::once())->method('markApplied')
-            ->with(10, '{"email":"new@example.com"}', self::NOW);
+            ->with(10, '{"email":"new@example.com"}', self::NOW, $this->rows[10]['diff_json']);
         $this->db->expects(self::once())->method('beginTransaction');
         $this->db->expects(self::once())->method('commit');
         $unlocked = [];

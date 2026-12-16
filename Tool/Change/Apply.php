@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Tool\Change;
 
+use Magebit\Mcp\Api\AppliedChangeResolverInterface;
 use Magebit\Mcp\Api\ChangeHandlerInterface;
 use Magebit\Mcp\Api\ContextualAclAwareInterface;
 use Magebit\Mcp\Api\Data\ChangeActor;
@@ -212,8 +213,17 @@ class Apply implements ToolInterface, ContextualAclAwareInterface
             } else {
                 $handler->restore($entityId, $this->rowReader->decode($original['before_json']), $payload, $actor);
             }
-            $after = json_encode($handler->snapshot($entityId, $payload), JSON_THROW_ON_ERROR);
-            $this->resource->markApplied($changeId, $after, $this->dateTime->gmtDate('Y-m-d H:i:s'));
+            $afterSnapshot = $handler->snapshot($entityId, $payload);
+            $changes = $this->rowReader->decode($row['diff_json']);
+            if ($handler instanceof AppliedChangeResolverInterface) {
+                $changes = $handler->resolveChanges($changes, $afterSnapshot);
+            }
+            $this->resource->markApplied(
+                $changeId,
+                json_encode($afterSnapshot, JSON_THROW_ON_ERROR),
+                $this->dateTime->gmtDate('Y-m-d H:i:s'),
+                json_encode($changes, JSON_THROW_ON_ERROR)
+            );
             $connection->commit();
         } catch (Throwable $e) {
             $connection->rollBack();
@@ -221,7 +231,6 @@ class Apply implements ToolInterface, ContextualAclAwareInterface
         }
 
         $refusal = $this->rowReader->stringOrNull($row, 'revert_refusal');
-        $changes = $this->rowReader->decode($row['diff_json']);
 
         return ToolResult::text(
             json_encode([

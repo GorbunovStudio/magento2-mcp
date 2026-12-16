@@ -76,13 +76,14 @@ class Change extends AbstractDb
      * @param int $changeId
      * @param string $afterJson
      * @param string $appliedAt
+     * @param string $diffJson The changes as applied.
      * @return void
      */
-    public function markApplied(int $changeId, string $afterJson, string $appliedAt): void
+    public function markApplied(int $changeId, string $afterJson, string $appliedAt, string $diffJson): void
     {
         $this->connection()->update(
             $this->getMainTable(),
-            ['after_json' => $afterJson, 'applied_at' => $appliedAt],
+            ['after_json' => $afterJson, 'applied_at' => $appliedAt, 'diff_json' => $diffJson],
             ['change_id = ?' => $changeId]
         );
     }

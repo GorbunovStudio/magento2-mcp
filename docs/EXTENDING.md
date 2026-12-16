@@ -362,6 +362,7 @@ A tool that changes store data can use the shared change flow instead of writing
 **1. The handler.** Implement `Magebit\Mcp\Api\ChangeHandlerInterface`:
 
 - `getAclResources()`: the Magento resources of the Admin action it mirrors. `change.apply` checks them again under the user's current role.
+- `AppliedChangeResolverInterface` (optional): `resolveChanges()` replaces values the preview could not know, such as the ID of a record the change creates, from the snapshot taken right after the apply. The stored and returned changes use the result.
 - `getLockNames()`: named locks taken before the transaction, in the order returned. Return them in the order other code takes the same locks.
 - `snapshot()`: a fresh read of every field the change writes and every input its outcome depends on. Read the main rows with `SELECT ... FOR UPDATE`, in a fixed order. A row that does not exist cannot be locked, so check such an input again in `apply()`.
 - `diff()`: the `{record, field, old, new}` lines, computed from that snapshot alone. Throw `ValidationException` when the snapshot no longer supports the payload.
