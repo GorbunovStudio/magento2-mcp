@@ -4,7 +4,7 @@ Unit tests and PHPStan run in a Magento project that has this branch installed a
 
 ## 1. Storage and contracts
 
-- [x] 1.1 Add `magebit_mcp_change` to `etc/db_schema.xml` with the columns, indexes and set-NULL foreign keys of design.md, and update `etc/db_schema_whitelist.json`. Add the model, resource model and collection under `Model/Change/` and `Model/ResourceModel/`. Verify with `setup:upgrade` creating the table.
+- [x] 1.1 Add `magebit_mcp_change` to `etc/db_schema.xml` with the columns, indexes and set-NULL foreign keys of design.md, and update `etc/db_schema_whitelist.json`. Add the resource model under `Model/ResourceModel/`. Verify with `setup:upgrade` creating the table.
 - [x] 1.2 Add `Api/ChangeHandlerInterface`, `Api/ChangePlannerInterface`, `Api/Data/ChangeActor`, `Model/Change/ChangeHandlerPool` and `Model/Change/ChangePlanner`, with the preferences in `etc/di.xml`. Cover `ChangePlanner` with unit tests: one snapshot passed to `diff()` and `getRevertRefusal()`; the stored row (user, client, or token without a client, tool, snapshot, payload, diff, resources from the tool and the handler, `revert_refusal`, `expires_at` 15 minutes ahead); a `ValidationException` from `diff()` passed through with no row stored; deletion of expired pending rows only; the returned fields; and an unknown entity type throwing.
 
 ## 2. Tools
@@ -36,4 +36,4 @@ Unit tests and PHPStan run in a Magento project that has this branch installed a
 
 ## 5. Checks
 
-- [ ] 5.1 Run the module's PHPStan and the new and changed unit tests in the store project; both pass apart from the baseline failures recorded in `i-37395-oauth-changes`.
+- [x] 5.1 Run the module's PHPStan and the new and changed unit tests in the store project; both pass apart from the baseline failures recorded in `i-37395-oauth-changes`.

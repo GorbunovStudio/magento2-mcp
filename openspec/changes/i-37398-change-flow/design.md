@@ -62,7 +62,7 @@ Handlers are registered by modules in `di.xml` in the `handlers` argument of `Mo
 | `reverts_change_id` | the reverted change, for a revert |
 | `created_at`, `expires_at`, `applied_at` | pending while `applied_at` is NULL |
 
-Indexes go on `applied_at`, on (`entity_type`, `entity_id`) and on `reverts_change_id`. `ChangePlanner` deletes pending rows past their `expires_at` before it saves a new one, so no cron is needed. Applied rows are kept. One table avoids a plan model and a copy step on every apply. A stale-check hash is not needed either, because `before_json` is compared directly.
+Rows are plain arrays that `Model/ResourceModel/Change` reads and writes, with no model or collection class: nothing needs them. Indexes go on `applied_at`, on (`entity_type`, `entity_id`) and on `reverts_change_id`. `ChangePlanner` deletes pending rows past their `expires_at` before it saves a new one, so no cron is needed. Applied rows are kept. One table avoids a plan model and a copy step on every apply. A stale-check hash is not needed either, because `before_json` is compared directly.
 
 `diff_json` is what the grid shows, because the area names the records. It comes from the same snapshot as `before_json`, and apply refuses any other state, so the stored diff is also what was applied.
 

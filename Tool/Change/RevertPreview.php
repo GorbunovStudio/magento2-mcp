@@ -27,8 +27,8 @@ use Magebit\Mcp\Model\Tool\WriteMode;
 use Magento\Framework\Stdlib\DateTime\DateTime;
 
 /**
- * MCP tool `change.revert_preview`: prepares restoring the before state of an applied change. Applying the returned
- * change ID with `change.apply` carries it out.
+ * MCP tool `change_revert_preview`: prepares restoring the before state of an applied change. Applying the returned
+ * change ID with `change_apply` carries it out.
  */
 class RevertPreview implements ToolInterface, ContextualAclAwareInterface
 {
@@ -75,7 +75,7 @@ class RevertPreview implements ToolInterface, ContextualAclAwareInterface
     public function getDescription(): string
     {
         return 'Prepare restoring the before values of an applied change, by its change ID. Returns what the '
-            . 'revert would change and a new change ID that change.apply applies within 15 minutes. It is '
+            . 'revert would change and a new change ID that change_apply applies within 15 minutes. It is '
             . 'refused for a change that cannot be reverted, one that was already reverted, a revert, and a '
             . 'change whose records changed since it was applied.';
     }
@@ -88,7 +88,7 @@ class RevertPreview implements ToolInterface, ContextualAclAwareInterface
         return Schema::object()
             ->integer('change_id', fn (IntegerBuilder $i) => $i
                 ->minimum(1)
-                ->description('The ID of the applied change to revert, as change.apply returned it.')
+                ->description('The ID of the applied change to revert, as change_apply returned it.')
                 ->required())
             ->toArray();
     }

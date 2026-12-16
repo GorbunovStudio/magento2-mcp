@@ -36,7 +36,7 @@ use RuntimeException;
 use Throwable;
 
 /**
- * MCP tool `change.apply`: applies a pending change from a preview, or a revert from `change.revert_preview`,
+ * MCP tool `change_apply`: applies a pending change from a preview, or a revert from `change_revert_preview`,
  * once, for the Admin user and the connection that previewed it.
  */
 class Apply implements ToolInterface, ContextualAclAwareInterface
@@ -86,7 +86,7 @@ class Apply implements ToolInterface, ContextualAclAwareInterface
     public function getDescription(): string
     {
         return 'Apply a pending change by its change ID, exactly as its preview showed it, or apply a revert '
-            . 'prepared by change.revert_preview. Only the user and connection that previewed it can apply it, '
+            . 'prepared by change_revert_preview. Only the user and connection that previewed it can apply it, '
             . 'within 15 minutes, once. It is refused when a record changed since the preview. Returns the change '
             . 'ID, the changes made and whether the change can be reverted.';
     }
@@ -99,7 +99,7 @@ class Apply implements ToolInterface, ContextualAclAwareInterface
         return Schema::object()
             ->integer('change_id', fn (IntegerBuilder $i) => $i
                 ->minimum(1)
-                ->description('The change ID returned by a preview tool or by change.revert_preview.')
+                ->description('The change ID returned by a preview tool or by change_revert_preview.')
                 ->required())
             ->toArray();
     }
