@@ -12,6 +12,8 @@
                 type="Magebit\Mcp\Logger\Logger"/>
     <preference for="Magebit\Mcp\Api\OAuth\ClientPresetProviderInterface"
                 type="Magebit\Mcp\Model\OAuth\ClientPresetProvider"/>
+    <preference for="Magebit\Mcp\Api\ChangePlannerInterface"
+                type="Magebit\Mcp\Model\Change\ChangePlanner"/>
 
     <type name="Magebit\Mcp\Logger\Handler">
         <arguments>
@@ -37,6 +39,7 @@
                 <item name="cms" xsi:type="string">CMS</item>
                 <item name="marketing" xsi:type="string">Marketing</item>
                 <item name="reports" xsi:type="string">Reports</item>
+                <item name="change" xsi:type="string">Changes</item>
             </argument>
         </arguments>
     </type>
@@ -193,6 +196,18 @@
         </arguments>
     </virtualType>
 
+    <!-- Admin grid data source for the changes listing: applied changes only. -->
+    <virtualType name="Magebit\Mcp\Ui\Component\Listing\ChangeCollection"
+                 type="Magebit\Mcp\Ui\Component\Listing\ChangeGridCollection">
+        <arguments>
+            <argument name="mainTable" xsi:type="string">magebit_mcp_change</argument>
+            <argument name="resourceModel" xsi:type="string">
+                Magebit\Mcp\Model\ResourceModel\Change
+            </argument>
+            <argument name="identifierName" xsi:type="string">change_id</argument>
+        </arguments>
+    </virtualType>
+
     <!-- Admin grid data source for the token listing. -->
     <virtualType name="Magebit\Mcp\Ui\Component\Listing\TokenCollection"
                  type="Magebit\Mcp\Ui\Component\Listing\TokenGridCollection">
@@ -237,6 +252,9 @@
             <argument name="collections" xsi:type="array">
                 <item name="magebit_mcp_audit_log_listing_data_source" xsi:type="string">
                     Magebit\Mcp\Ui\Component\Listing\AuditLogCollection
+                </item>
+                <item name="magebit_mcp_change_listing_data_source" xsi:type="string">
+                    Magebit\Mcp\Ui\Component\Listing\ChangeCollection
                 </item>
                 <item name="magebit_mcp_token_listing_data_source" xsi:type="string">
                     Magebit\Mcp\Ui\Component\Listing\TokenCollection
@@ -403,6 +421,12 @@
                 </item>
                 <item name="system.log.grep" xsi:type="object">
                     Magebit\Mcp\Tool\System\Log\Grep
+                </item>
+                <item name="change.apply" xsi:type="object">
+                    Magebit\Mcp\Tool\Change\Apply
+                </item>
+                <item name="change.revert_preview" xsi:type="object">
+                    Magebit\Mcp\Tool\Change\RevertPreview
                 </item>
             </argument>
         </arguments>

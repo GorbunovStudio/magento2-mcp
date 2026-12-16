@@ -47,6 +47,7 @@ The base module ships the transport, authentication, ACL, audit log, and tool re
 - Scheduled-job diagnostics (`system.cron.status`), so the AI can answer "why didn't that run automatically?" — per-job last success/error, stuck-job detection, and per-group retention. Absent run history is not evidence a job never ran: Magento prunes successful cron rows aggressively (60 minutes by default), so `no_run_history` is normal for most of the day on any job that doesn't run every few minutes
 - Read-only log diagnostics (`system.log.list` / `system.log.tail` / `system.log.grep`), so the AI can read `var/log` without shell access — basename-only, `.log` files only. Every read is bounded (line and match caps, a total byte budget) and never loads a whole file. Log lines routinely contain customer PII, tokens, or credentials, so grant the underlying tool ACLs to admin roles accordingly
 - MCP prompt support (see examples in [Prompt/System](Prompt/System/) directory)
+- A shared change flow for tools that modify data: a preview tool saves a pending change, `change.apply` applies it once for the same Admin user and connection within 15 minutes and refuses records that changed since, every applied change is recorded in the read-only **System → MCP → Changes** grid (permission `Magebit_Mcp::mcp_changes`, since records can hold personal data), and `change.revert_preview` with `change.apply` reverts a reversible change. Both tools have their own permission (`Magebit_Mcp::tool_change_apply`, `Magebit_Mcp::tool_change_revert_preview`). See [docs/EXTENDING.md](docs/EXTENDING.md#changes-with-a-preview-apply-and-revert)
 
 ## Quick start
 
@@ -418,7 +419,7 @@ Each OAuth client has its own scope cap and the consenting admin can narrow furt
 - **Confirmation hint for destructive tools.** Write tools may flag themselves as requiring confirmation; clients that support it (e.g. Claude Desktop) prompt the operator.
 - **Per-(admin, tool) rate limiter.** Off by default; recommended for production.
 - **Audit log.** Every request is recorded — even unauthenticated attempts. Argument values are PII-redacted before storage. The one exception is the `server/discover` probe newer MCP clients send before `initialize`: its expected `-32601` answer is not written, so it does not count as an error. The tool column holds the dotted canonical name (`catalog.product.list`) whichever form the client sent, refused calls included; only a name that matches no tool is stored as sent.
-- **Separated admin permissions.** Token management, OAuth-client management, audit-log viewing, tool management and module configuration are five distinct ACLs.
+- **Separated admin permissions.** Token management, OAuth-client management, audit-log viewing, change-record viewing, tool management and module configuration are six distinct ACLs.
 
 If you discover a security issue, please report it privately to [info@magebit.com](mailto:info@magebit.com) rather than opening a public issue.
 

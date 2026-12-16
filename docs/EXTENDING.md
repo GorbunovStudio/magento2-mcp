@@ -355,6 +355,46 @@ Both must pass; either fails → `-32012 Write not allowed`, with `error.data.re
 
 Write tools SHOULD return `getConfirmationRequired(): true` so MCP clients that support user confirmation (Claude Desktop does) prompt the human before executing. Read tools return `false`. See `Magebit_McpOrderTools` for a canonical example of both.
 
+## Changes with a preview, apply and revert
+
+A tool that changes store data can use the shared change flow instead of writing in its own call: a preview tool saves a pending change, `change.apply` applies it once, every applied change is recorded in **System > MCP > Changes**, and `change.revert_preview` with `change.apply` reverts it. A module adds one handler and one preview tool.
+
+**1. The handler.** Implement `Magebit\Mcp\Api\ChangeHandlerInterface`:
+
+- `getAclResources()`: the Magento resources of the Admin action it mirrors. `change.apply` checks them again under the user's current role.
+- `getLockNames()`: named locks taken before the transaction.
+- `snapshot()`: a fresh read of every field the change writes and every input its outcome depends on. Read the main rows with `SELECT ... FOR UPDATE`, in a fixed order. A row that does not exist cannot be locked, so check such an input again in `apply()`.
+- `diff()`: the `{record, field, old, new}` lines, computed from that snapshot alone. Throw `ValidationException` when the snapshot no longer supports the payload.
+- `getRevertRefusal()`: why the change cannot be reverted, or null. A change is reversible only when `restore()` gives every record exactly its before value.
+- `apply()` and `restore()`: they run inside the transaction that `change.apply` opens. Do not open another one. `Magebit\Mcp\Api\Data\ChangeActor` names the user, the client and the reverted change for your history entries.
+
+Register it under its entity type:
+
+```xml
+<type name="Magebit\Mcp\Model\Change\ChangeHandlerPool">
+    <arguments>
+        <argument name="handlers" xsi:type="array">
+            <item name="my_entity" xsi:type="object">Vendor\Module\Model\Change\MyEntityHandler</item>
+        </argument>
+    </arguments>
+</type>
+```
+
+**2. The preview tool.** A `WriteMode::READ` tool that validates its arguments, puts everything the outcome depends on into a payload, and calls the planner. It returns `valid: false` with the reasons when its validation fails, and calls no planner.
+
+```php
+public function execute(array $arguments): ToolResultInterface
+{
+    // ... validate $arguments, build $payload
+    $plan = $this->planner->plan($this, 'my_entity', $entityId, $payload); // Magebit\Mcp\Api\ChangePlannerInterface
+    return ToolResult::text(json_encode($plan, JSON_THROW_ON_ERROR));
+}
+```
+
+Implement `UnderlyingAclAwareInterface` and `ContextualAclAwareInterface` on it so the Magento permissions are checked at the preview too. The plan holds `change_id`, `expires_at`, `reversible`, `revert_refusal` and `changes`.
+
+The flow binds a pending change to the Admin user and the OAuth client (or the token, for a connection created in the Admin) of the preview, for 15 minutes. `change.apply` refuses a record that changed since the preview.
+
 ## Testing a tool locally
 
 ```bash

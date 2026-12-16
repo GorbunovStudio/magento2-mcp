@@ -340,4 +340,77 @@
         </index>
     </table>
 
+    <table name="magebit_mcp_change" resource="default" engine="innodb"
+           comment="Pending and applied MCP changes: the preview, the applied before and after state, and reverts">
+        <column xsi:type="int" name="change_id" unsigned="true" nullable="false" identity="true"
+                comment="Change ID"/>
+        <column xsi:type="int" name="admin_user_id" unsigned="true" nullable="true"
+                comment="Admin user who previewed the change (null if deleted)"/>
+        <column xsi:type="varchar" name="admin_username" nullable="false" length="40"
+                comment="Admin username, kept when the user is deleted"/>
+        <column xsi:type="int" name="oauth_client_id" unsigned="true" nullable="true"
+                comment="OAuth client of the connection (null for a connection created in the Admin or a deleted client)"/>
+        <column xsi:type="varchar" name="client_name" nullable="true" length="128"
+                comment="OAuth client name, kept when the client is deleted"/>
+        <column xsi:type="int" name="token_id" unsigned="true" nullable="true"
+                comment="Token of the connection (binds only when there is no client)"/>
+        <column xsi:type="varchar" name="tool" nullable="false" length="64"
+                comment="Preview tool name"/>
+        <column xsi:type="varchar" name="entity_type" nullable="false" length="64"
+                comment="Change handler key"/>
+        <column xsi:type="int" name="entity_id" unsigned="true" nullable="false"
+                comment="Main record ID"/>
+        <column xsi:type="mediumtext" name="payload_json" nullable="false"
+                comment="Validated change"/>
+        <column xsi:type="mediumtext" name="diff_json" nullable="false"
+                comment="Changed values shown by the preview"/>
+        <column xsi:type="mediumtext" name="before_json" nullable="false"
+                comment="State at the preview"/>
+        <column xsi:type="mediumtext" name="after_json" nullable="true"
+                comment="State after the apply"/>
+        <column xsi:type="text" name="acl_resources_json" nullable="false"
+                comment="Magento and MCP resources the apply needs again"/>
+        <column xsi:type="text" name="revert_refusal" nullable="true"
+                comment="Why the change cannot be reverted (null when reversible)"/>
+        <column xsi:type="int" name="reverts_change_id" unsigned="true" nullable="true"
+                comment="Change this one reverts"/>
+        <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false"
+                default="CURRENT_TIMESTAMP" comment="Creation timestamp"/>
+        <column xsi:type="datetime" name="expires_at" on_update="false" nullable="false"
+                comment="UTC expiry of the pending change"/>
+        <column xsi:type="datetime" name="applied_at" on_update="false" nullable="true"
+                comment="UTC time of the apply (null while pending)"/>
+
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="change_id"/>
+        </constraint>
+
+        <constraint xsi:type="foreign"
+                    referenceId="MAGEBIT_MCP_CHANGE_ADMIN_USER_ID_ADMIN_USER_USER_ID"
+                    table="magebit_mcp_change" column="admin_user_id"
+                    referenceTable="admin_user" referenceColumn="user_id"
+                    onDelete="SET NULL"/>
+        <constraint xsi:type="foreign"
+                    referenceId="MAGEBIT_MCP_CHANGE_OAUTH_CLIENT_ID_MAGEBIT_MCP_OAUTH_CLIENT_ID"
+                    table="magebit_mcp_change" column="oauth_client_id"
+                    referenceTable="magebit_mcp_oauth_client" referenceColumn="id"
+                    onDelete="SET NULL"/>
+        <constraint xsi:type="foreign"
+                    referenceId="MAGEBIT_MCP_CHANGE_TOKEN_ID_MAGEBIT_MCP_TOKEN_ID"
+                    table="magebit_mcp_change" column="token_id"
+                    referenceTable="magebit_mcp_token" referenceColumn="id"
+                    onDelete="SET NULL"/>
+
+        <index referenceId="MAGEBIT_MCP_CHANGE_APPLIED_AT" indexType="btree">
+            <column name="applied_at"/>
+        </index>
+        <index referenceId="MAGEBIT_MCP_CHANGE_ENTITY_TYPE_ENTITY_ID" indexType="btree">
+            <column name="entity_type"/>
+            <column name="entity_id"/>
+        </index>
+        <index referenceId="MAGEBIT_MCP_CHANGE_REVERTS_CHANGE_ID" indexType="btree">
+            <column name="reverts_change_id"/>
+        </index>
+    </table>
+
 </schema>
