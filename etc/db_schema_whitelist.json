@@ -144,5 +144,39 @@
             "PRIMARY": true,
             "MAGEBIT_MCP_OAUTH_AUTHORIZE_HANDOFF_NONCE_HASH": true
         }
+    },
+    "magebit_mcp_change": {
+        "column": {
+            "change_id": true,
+            "admin_user_id": true,
+            "admin_username": true,
+            "oauth_client_id": true,
+            "client_name": true,
+            "token_id": true,
+            "tool": true,
+            "entity_type": true,
+            "entity_id": true,
+            "payload_json": true,
+            "diff_json": true,
+            "before_json": true,
+            "after_json": true,
+            "acl_resources_json": true,
+            "revert_refusal": true,
+            "reverts_change_id": true,
+            "created_at": true,
+            "expires_at": true,
+            "applied_at": true
+        },
+        "index": {
+            "MAGEBIT_MCP_CHANGE_APPLIED_AT": true,
+            "MAGEBIT_MCP_CHANGE_ENTITY_TYPE_ENTITY_ID": true,
+            "MAGEBIT_MCP_CHANGE_REVERTS_CHANGE_ID": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "MAGEBIT_MCP_CHANGE_ADMIN_USER_ID_ADMIN_USER_USER_ID": true,
+            "MAGEBIT_MCP_CHANGE_OAUTH_CLIENT_ID_MAGEBIT_MCP_OAUTH_CLIENT_ID": true,
+            "MAGEBIT_MCP_CHANGE_TOKEN_ID_MAGEBIT_MCP_TOKEN_ID": true
+        }
     }
 }

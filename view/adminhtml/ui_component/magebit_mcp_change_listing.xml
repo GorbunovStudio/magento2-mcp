@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<listing xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Ui:etc/ui_configuration.xsd">
+    <argument name="data" xsi:type="array">
+        <item name="js_config" xsi:type="array">
+            <item name="provider" xsi:type="string">magebit_mcp_change_listing.magebit_mcp_change_listing_data_source</item>
+        </item>
+    </argument>
+    <settings>
+        <spinner>magebit_mcp_change_columns</spinner>
+        <deps>
+            <dep>magebit_mcp_change_listing.magebit_mcp_change_listing_data_source</dep>
+        </deps>
+    </settings>
+    <dataSource name="magebit_mcp_change_listing_data_source" component="Magento_Ui/js/grid/provider">
+        <settings>
+            <storageConfig>
+                <param name="indexField" xsi:type="string">change_id</param>
+            </storageConfig>
+            <updateUrl path="mui/index/render"/>
+        </settings>
+        <aclResource>Magebit_Mcp::mcp_changes</aclResource>
+        <dataProvider name="magebit_mcp_change_listing_data_source"
+                      class="Magento\Framework\View\Element\UiComponent\DataProvider\DataProvider">
+            <settings>
+                <requestFieldName>change_id</requestFieldName>
+                <primaryFieldName>change_id</primaryFieldName>
+            </settings>
+        </dataProvider>
+    </dataSource>
+    <listingToolbar name="listing_top">
+        <settings>
+            <sticky>true</sticky>
+        </settings>
+        <bookmark name="bookmarks"/>
+        <columnsControls name="columns_controls"/>
+        <filters name="listing_filters"/>
+        <paging name="listing_paging"/>
+    </listingToolbar>
+    <columns name="magebit_mcp_change_columns">
+        <settings>
+            <editorConfig>
+                <param name="enabled" xsi:type="boolean">false</param>
+            </editorConfig>
+        </settings>
+        <column name="change_id" sortOrder="10">
+            <settings>
+                <filter>textRange</filter>
+                <label translate="true">ID</label>
+                <sorting>desc</sorting>
+            </settings>
+        </column>
+        <column name="applied_at"
+                sortOrder="20"
+                class="Magento\Ui\Component\Listing\Columns\Date"
+                component="Magento_Ui/js/grid/columns/date">
+            <settings>
+                <filter>dateRange</filter>
+                <dataType>date</dataType>
+                <label translate="true">Applied</label>
+            </settings>
+        </column>
+        <column name="admin_username" sortOrder="30">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">Admin user</label>
+            </settings>
+        </column>
+        <column name="client_name" sortOrder="40">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">Client</label>
+            </settings>
+        </column>
+        <column name="tool" sortOrder="50">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">Tool</label>
+            </settings>
+        </column>
+        <column name="entity_type" sortOrder="60">
+            <settings>
+                <filter>text</filter>
+                <label translate="true">Record type</label>
+            </settings>
+        </column>
+        <column name="entity_id" sortOrder="70">
+            <settings>
+                <filter>textRange</filter>
+                <label translate="true">Record ID</label>
+            </settings>
+        </column>
+        <column name="diff_json" sortOrder="80" class="Magebit\Mcp\Ui\Component\Listing\Column\ChangeLines">
+            <settings>
+                <label translate="true">Changes</label>
+                <bodyTmpl>ui/grid/cells/html</bodyTmpl>
+                <sortable>false</sortable>
+            </settings>
+        </column>
+        <column name="revert_refusal" sortOrder="90" class="Magebit\Mcp\Ui\Component\Listing\Column\RevertState">
+            <settings>
+                <label translate="true">Revert</label>
+                <bodyTmpl>ui/grid/cells/html</bodyTmpl>
+                <sortable>false</sortable>
+            </settings>
+        </column>
+    </columns>
+</listing>

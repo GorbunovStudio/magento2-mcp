@@ -45,6 +45,12 @@
                     <code>client_max_body_size</code> / Apache <code>LimitRequestBody</code> to match, or
                     large uploads are rejected before Magento sees them.]]></comment>
                 </field>
+                <field id="change_lifetime_minutes" translate="label comment" type="text" sortOrder="22"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Pending Change Lifetime (minutes)</label>
+                    <comment><![CDATA[How long a previewed change can be applied with <code>change.apply</code>.
+                    Default <code>15</code>. Clamped to 1–60. Changing it affects only previews made afterwards.]]></comment>
+                </field>
             </group>
             <group id="server_info" translate="label" type="text" sortOrder="15"
                    showInDefault="1" showInWebsite="0" showInStore="0">

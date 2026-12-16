@@ -161,9 +161,11 @@ This module ships a **dedicated log channel**. Classes inside the module inject 
 
 ## Database
 
-Two tables, declared in `etc/db_schema.xml`:
+Tables declared in `etc/db_schema.xml`:
 - `magebit_mcp_token` — bearer tokens (HMAC-SHA256 hash keyed by `crypt/key`, `admin_user_id` FK with `onDelete=CASCADE`, `allow_writes`, revocation + expiry timestamps). `scopes_json`: SQL NULL means every tool the role allows; any other value that is not a JSON list of tool names means no tools (`Token::getScopes()` returns `[]`). The admin form refuses a custom selection naming no tool or an unknown ACL id, and the OAuth code exchange and refresh refuse a grant without tools instead of issuing NULL.
 - `magebit_mcp_audit_log` — one row per `POST /mcp` (PII-redacted `arguments_json` and tool-computed `result_summary_json`, each capped at 4 KiB and stored over the cap as the valid-JSON envelope `{__truncated__, original_bytes, head}`; duration, error code). If the insert still fails, `AuditLogger` logs an error with the request id and writes the row again with both payloads replaced by `{"__dropped__": true}`. `token_id` / `admin_user_id` both nullable with `onDelete=SET NULL` so revoking/deleting a token or admin preserves the history.
+
+- `magebit_mcp_change` — pending and applied changes of the shared change flow (`Api/ChangeHandlerInterface`, `Model/Change/ChangePlanner`, `Tool/Change/Apply`, `Tool/Change/RevertPreview`). One row per preview: `applied_at` NULL while pending, then set by `change.apply`. Holds the user and connection (`admin_user_id`, `oauth_client_id` and `token_id`, set NULL on delete, with `admin_username` and `client_name` kept), the preview tool, `entity_type`/`entity_id`, `payload_json`, `diff_json`, `before_json`, `after_json`, `acl_resources_json`, `revert_refusal` (NULL when reversible) and `reverts_change_id` for a revert. Holds personal data, so only the `Magebit_Mcp::mcp_changes` grid reads it. Expired pending rows are deleted when the next preview is planned; applied rows are kept.
 
 Purged by `Cron/PurgeAuditLog` per `magebit_mcp/general/retention_days` (`0` disables purging).
 
