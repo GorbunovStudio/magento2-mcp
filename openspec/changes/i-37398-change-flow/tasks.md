@@ -5,26 +5,29 @@ Unit tests and PHPStan run in a Magento project that has this branch installed a
 ## 1. Storage and contracts
 
 - [ ] 1.1 Add `magebit_mcp_change` to `etc/db_schema.xml` with the columns, indexes and set-NULL foreign keys of design.md, and update `etc/db_schema_whitelist.json`. Add the model, resource model and collection under `Model/Change/` and `Model/ResourceModel/`. Verify with `setup:upgrade` creating the table.
-- [ ] 1.2 Add `Api/ChangeHandlerInterface`, `Api/ChangePlannerInterface`, `Api/Data/ChangeActor`, `Model/Change/ChangeHandlerPool` and `Model/Change/ChangePlanner`, with the preferences in `etc/di.xml`. Cover `ChangePlanner` with unit tests: the stored row (user, client, or token without a client, tool, snapshot, payload, diff, resources from the tool and the handler, `expires_at` 15 minutes ahead), deletion of expired pending rows only, the returned fields, and an unknown entity type throwing.
+- [ ] 1.2 Add `Api/ChangeHandlerInterface`, `Api/ChangePlannerInterface`, `Api/Data/ChangeActor`, `Model/Change/ChangeHandlerPool` and `Model/Change/ChangePlanner`, with the preferences in `etc/di.xml`. Cover `ChangePlanner` with unit tests: one snapshot passed to `diff()` and `getRevertRefusal()`; the stored row (user, client, or token without a client, tool, snapshot, payload, diff, resources from the tool and the handler, `revert_refusal`, `expires_at` 15 minutes ahead); a `ValidationException` from `diff()` passed through with no row stored; deletion of expired pending rows only; the returned fields; and an unknown entity type throwing.
 
 ## 2. Tools
 
 - [ ] 2.1 Add `Tool/Change/Apply` (`change.apply`) as design.md describes, with `Magebit_Mcp::tool_change_apply` in `etc/acl.xml`, its `ToolRegistry` entry and the `change` domain label. Cover it with unit tests:
   - `getContextualAclResources()` for a known, unknown and malformed ID;
-  - refusal of another user, another client, another token without a client, a tool outside the token selection, an expired row and an applied row (also when it is applied while waiting for the row lock);
+  - refusal of another user, another client, another token without a client, a tool outside the token selection, an expired row and an applied row;
+  - refusal by the locked reread of a row applied, deleted or expired while waiting for the locks;
+  - for a revert row, refusal when the original preview tool is outside the token selection or the original already has another applied revert;
   - an apply with a renewed token of the same client;
   - a stale snapshot refused;
   - a lock timeout refused with the row still pending;
   - a handler failure rolled back with the locks released and the row still pending;
-  - a Magento validation message passed through;
-  - `restore()` called for a revert row with its actor;
+  - an aggregate `InputException` with two field errors returning both reasons, and `InputMismatchException` and `AlreadyExistsException` messages passed through;
+  - another `LocalizedException` and a `RuntimeException` rolled back and rethrown as a non-localized exception, so the generic answer is returned;
+  - `restore()` called for a revert row with the original `before_json`, the payload and its actor;
   - `after_json` and `applied_at` set, and the result fields, on success.
-- [ ] 2.2 Add `Tool/Change/RevertPreview` (`change.revert_preview`) with `Magebit_Mcp::tool_change_revert_preview` and its `ToolRegistry` entry. Cover it with unit tests: refusal of unknown, pending, irreversible and changed-since rows; and the revert row's payload, before snapshot, swapped diff, link and resources.
+- [ ] 2.2 Add `Tool/Change/RevertPreview` (`change.revert_preview`) with `Magebit_Mcp::tool_change_revert_preview` and its `ToolRegistry` entry. Cover it with unit tests: refusal of unknown and pending rows, of a revert row, of a row with an applied revert (also when its records are back at its after state), of a row with a `revert_refusal` (with that reason), of a changed-since row, and of an original preview tool outside the token selection, each before any change values are returned; a pending revert not blocking a new one; and the revert row's payload, before snapshot, swapped diff, link, resources and `revert_refusal`.
 - [ ] 2.3 Check that `bin/magento magebit:mcp:tools:validate-acl` passes and that `magebit:mcp:tools:list` shows `change.apply` as a write tool and `change.revert_preview` as a read tool.
 
 ## 3. Changes grid
 
-- [ ] 3.1 Add `Magebit_Mcp::mcp_changes`, the System > MCP > Changes menu entry, its controller and `magebit_mcp_change_listing` as design.md describes, following the audit log grid. Cover the changes and revert column renderers with unit tests. In a browser against the local store, with rows from the store's task 5.2, check the columns, the revert states, the filters and the alignment. Check that a role without the permission is denied, and that the consent page and the role editor offer the two tools but not the grid permission as a tool.
+- [ ] 3.1 Add `Magebit_Mcp::mcp_changes`, the System > MCP > Changes menu entry, its controller and `magebit_mcp_change_listing` as design.md describes, following the audit log grid. Cover the changes and revert column renderers with unit tests ("Reversible", "Not reversible: <reason>", "Reverted by #N", "Reverts #N"), and the collection's join with a pending and an applied revert. In a browser against the local store, with rows from the store's task 5.2, check the columns, the revert states, the filters and the alignment. Check that a role without the permission is denied, and that the consent page and the role editor offer the two tools but not the grid permission as a tool.
 
 ## 4. Documentation
 

@@ -5,7 +5,7 @@
 The module already provides what the flow builds on:
 
 - the write gate: a `WriteMode::WRITE` tool needs `magebit_mcp/general/allow_writes` and the token's `allow_writes`. `getConfirmationRequired()` sets `destructiveHint`;
-- the per-call checks in `ToolsCallHandler`: the token's tool selection (`getScopes()`, where `null` means every tool), the tool's ACL resource, `UnderlyingAclAwareInterface` and `ContextualAclAwareInterface`;
+- the per-call checks in `ToolsCallHandler`: the token's tool selection (`getScopes()`, where `null` means every tool) for the called tool only, the tool's ACL resource, `UnderlyingAclAwareInterface` and `ContextualAclAwareInterface`. It publishes a `LocalizedException` message as is, and answers any other exception with a generic "Tool execution failed" and a log entry;
 - `AuthenticatedContextProvider`, which gives `execute()` the token and the Admin user, and `ForbiddenException` for a refusal at run time;
 - the request log, whose `PiiRedactor` already fingerprints an `email` argument.
 
@@ -22,21 +22,26 @@ A token is replaced on every refresh, so its ID changes while its `oauth_client_
 
 - A tool that lists change records, an Admin Revert button, and purging of change records.
 - Converting the module's existing write tools, such as `system.cache.flush`, to the flow.
+- Telling apart two connections of one Admin user to one client. The requirements count them as one connection: the same person approved both, and the applying connection must still allow changes and offer the preview tool.
 
 ## Decisions
 
 ### Contracts in `Api/`
 
-- `Api/ChangeHandlerInterface`, one implementation per kind of change:
-  - `getAclResources(): string[]` — the Magento resources of the Admin action it mirrors;
-  - `getLockNames(int $entityId): string[]` — read from the database before the transaction;
-  - `snapshot(int $entityId): array` — a fresh read of every field the change can touch, the same array for the same state;
-  - `apply(int $entityId, array $payload, ChangeActor $actor): void` and `restore(int $entityId, array $snapshot, ChangeActor $actor): void`;
-  - `isReversible(array $before, array $payload): bool`.
-- `Api/ChangePlannerInterface::plan(ToolInterface $previewTool, string $entityType, int $entityId, array $payload, array $diff): array`. It returns `change_id`, `expires_at`, `reversible` and `changes`, ready for the preview tool's result. The diff is a list of `{record, field, old, new}`, with records named for staff.
-- `Api/Data/ChangeActor`, a readonly value like `Api/Data/PromptArgument`. It holds the Admin username, the client name or null, and the reverted change ID or null, so a handler can name them in its own history entries.
+`Api/ChangeHandlerInterface`, one implementation per kind of change:
 
-Handlers are registered by modules in `di.xml` in the `handlers` argument of `Model/Change/ChangeHandlerPool`, keyed by entity type. Validation, the payload and the diff belong to the module's preview tool. It returns `valid: false` with `errors` and calls no planner when its validation fails.
+- `getAclResources(): string[]` — the Magento resources of the Admin action it mirrors;
+- `getLockNames(int $entityId, array $payload): string[]` — named locks, read from the database before the transaction;
+- `snapshot(int $entityId, array $payload): array` — a fresh read of every field the change writes and of every input its outcome depends on, for example the account a record moves to, or the absence of an account with an email. It reads its main rows with locking reads (`SELECT … FOR UPDATE`), in a fixed order that the handler documents. Inside the apply transaction, this holds those rows against a second apply until commit. Outside a transaction, at the preview, the locks end with the statement. The same state gives the same array;
+- `diff(array $snapshot, array $payload): array` — the changes, as `{record, field, old, new}` with records named for staff, computed from that snapshot alone. It throws `ValidationException` when the snapshot no longer supports the payload, for example when the account the payload moves a record to is gone;
+- `getRevertRefusal(array $snapshot, array $payload): ?string` — why the change could not be reverted, or null. The handler decides it from the state before the change. Examples are an account that would have to be deleted, or a restore that Magento would also apply to records the change does not touch;
+- `apply(int $entityId, array $payload, ChangeActor $actor): void` and `restore(int $entityId, array $before, array $payload, ChangeActor $actor): void`.
+
+`Api/ChangePlannerInterface::plan(ToolInterface $previewTool, string $entityType, int $entityId, array $payload): array` returns `change_id`, `expires_at`, `reversible`, `revert_refusal` and `changes`, ready for the preview tool's result.
+
+`Api/Data/ChangeActor` is a readonly value like `Api/Data/PromptArgument`. It holds the Admin username, the client name or null, and the reverted change ID or null, so a handler can name them in its own history entries.
+
+Handlers are registered by modules in `di.xml` in the `handlers` argument of `Model/Change/ChangeHandlerPool`, keyed by entity type. The module's preview tool validates its input and puts everything the outcome needs into the payload, such as a resolved option and the ID of the account a record moves to. It returns `valid: false` with `errors` and calls no planner when its validation fails.
 
 ### One table for pending and applied changes
 
@@ -47,53 +52,71 @@ Handlers are registered by modules in `di.xml` in the `handlers` argument of `Mo
 | `change_id` | auto-increment ID: returned by the preview, taken by apply, shown in the grid |
 | `admin_user_id`, `admin_username` | the user, with a foreign key that sets NULL and the name kept |
 | `oauth_client_id`, `client_name`, `token_id` | the connection: the client binds; the token binds only when there is no client. Both foreign keys set NULL |
-| `tool` | the preview tool's name |
+| `tool` | the preview tool's name; for a revert, `change.revert_preview` |
 | `entity_type`, `entity_id` | the handler key and the main record ID |
-| `payload_json` | the validated change, or for a revert the snapshot to restore |
+| `payload_json` | the validated change; for a revert, the original change's payload |
 | `diff_json` | the changed values shown by the preview and the grid |
 | `before_json`, `after_json` | the snapshots at the preview and after the apply |
 | `acl_resources_json` | the preview tool's resource and the handler's resources, which apply needs again |
-| `is_reversible`, `reverts_change_id` | the revert data |
+| `revert_refusal` | null when reversible, otherwise the reason |
+| `reverts_change_id` | the reverted change, for a revert |
 | `created_at`, `expires_at`, `applied_at` | pending while `applied_at` is NULL |
 
 Indexes go on `applied_at`, on (`entity_type`, `entity_id`) and on `reverts_change_id`. `ChangePlanner` deletes pending rows past their `expires_at` before it saves a new one, so no cron is needed. Applied rows are kept. One table avoids a plan model and a copy step on every apply. A stale-check hash is not needed either, because `before_json` is compared directly.
 
-`diff_json` is what the grid shows, because the area names the records. Apply refuses any state other than the previewed one, so the preview diff is also what was applied. For a revert, the planner swaps old and new in the original diff.
+`diff_json` is what the grid shows, because the area names the records. It comes from the same snapshot as `before_json`, and apply refuses any other state, so the stored diff is also what was applied.
 
 ### `ChangePlanner`
 
-It takes the handler from the pool, its snapshot and `isReversible()`, and the connection from `AuthenticatedContextProvider`. It stores the row with `acl_resources_json` = the preview tool's `getAclResource()` plus the handler's `getAclResources()`, and `expires_at` 15 minutes ahead. An unknown entity type is a programming error and throws.
+1. It takes the handler from the pool, then `snapshot($entityId, $payload)` and `diff()` and `getRevertRefusal()` on that one snapshot, and the connection from `AuthenticatedContextProvider`.
+2. It stores the row with `acl_resources_json` = the preview tool's `getAclResource()` plus the handler's `getAclResources()`, and `expires_at` 15 minutes ahead.
+
+An unknown entity type is a programming error and throws.
 
 ### `change.apply` (`Tool/Change/Apply`)
 
 It is `WriteMode::WRITE` with `getConfirmationRequired() = true`, and it implements `ContextualAclAwareInterface`.
 
-1. **Permissions before the call.** `getContextualAclResources()` loads the row by `change_id` and returns `acl_resources_json`; `ToolsCallHandler` checks them against the current role. An unknown or malformed ID returns `[]`, and `execute()` refuses it.
-2. **Refusals in `execute()`**, as `ForbiddenException` for the connection and `LocalizedException` for state, for a row that:
+1. **Permissions before the call.** `getContextualAclResources()` loads the row by `change_id` and returns `acl_resources_json`, and `ToolsCallHandler` checks them against the current role. An unknown or malformed ID returns `[]`, and `execute()` refuses it.
+2. **Early refusals in `execute()`**, before any lock, for a row that:
    - belongs to another Admin user;
    - belongs to another client, or, without a client, to another token;
-   - names a tool outside a non-null token tool selection;
+   - is outside a non-null token tool selection. Both the row's `tool` and, for a revert, the original row's `tool` must be in it;
    - is already applied or has expired.
-3. **Locks.** It takes the handler's lock names with `LockManagerInterface`, waiting 30 seconds, then begins the transaction. A timeout refuses the call and leaves the row pending. The tool is the entry point of the write, so it owns the transaction.
-4. **Single use.** It rereads the row with `SELECT … FOR UPDATE` and refuses it when `applied_at` is set, so a concurrent apply that waited sees it applied.
-5. **Stale check.** It compares `snapshot()` with `before_json` and refuses with "preview again" when they differ.
-6. **Change.** It calls `apply()`, or `restore()` when `reverts_change_id` is set, and passes a `ChangeActor` built from the row. Then it stores the new `snapshot()` in `after_json` and sets `applied_at`.
-7. **Finish.** It commits and releases the locks in `finally`. On failure it rolls back, and the row stays pending. Magento validation errors (`InputException`, `ValidationException`, `AlreadyExistsException` without a previous cause) come back as a `LocalizedException` with their messages. Anything else reaches the generic "Tool execution failed" answer of `ToolsCallHandler` and the module log.
 
-The result is `change_id`, `reversible` and `changes`. The audit summary holds only the change ID, entity type and entity ID.
+   They are `ForbiddenException` for the connection and selection, and `LocalizedException` for state.
+3. **Locks.** It takes `getLockNames()` with `LockManagerInterface`, waiting 30 seconds, then begins the transaction. A timeout refuses the call and leaves the row pending. The tool is the entry point of the write, so it owns the transaction.
+4. **Authoritative row check.** It rereads the row with `SELECT … FOR UPDATE` and refuses it when the row is gone, `applied_at` is set, or `expires_at` has passed. A concurrent apply that waited sees the row applied, and a call that waited past the expiry is refused. For a revert, it also locks the original row and refuses when another applied revert links to it.
+5. **Stale check.** It compares `snapshot($entityId, $payload)` with `before_json` and refuses with "preview again" when they differ. The snapshot's locking reads now hold the records until commit. A second pending change of the same records that waited is then refused here, because its `before_json` no longer matches.
+6. **Change.** It calls `apply()`, or for a revert `restore()` with the original row's `before_json`, passing a `ChangeActor` built from the row. Then it stores the new `snapshot()` in `after_json` and sets `applied_at`.
+7. **Finish.** It commits and releases the named locks in `finally`. On failure it rolls back, and the row stays pending. It maps failures as Edit Email does:
+   - `InputException` and `ValidationException` without a previous cause become one `LocalizedException`. Its message joins every reason from `getErrors()`, or the exception's own message when there are none.
+   - `InputMismatchException` and `AlreadyExistsException` without a previous cause pass their message.
+   - Every other throwable, other `LocalizedException`s included, is rethrown as a `RuntimeException` with the original as previous. `ToolsCallHandler` then logs it and answers "Tool execution failed".
+
+The result is `change_id`, `reversible`, `revert_refusal` and `changes`. The audit summary holds only the change ID, entity type and entity ID.
 
 ### `change.revert_preview` (`Tool/Change/RevertPreview`)
 
-It is `WriteMode::READ`, and `getContextualAclResources()` returns the original row's `acl_resources_json`. It refuses a row that is unknown, pending, or `is_reversible = 0`, and a row whose current `snapshot()` differs from its `after_json`. A reverted change fails that check, so it is not reverted twice. Otherwise it stores a revert row with:
+It is `WriteMode::READ`, and `getContextualAclResources()` returns the original row's `acl_resources_json`. Before it returns any change values, it refuses:
 
-- `payload_json` = the original's `before_json`;
+- an original row outside a non-null token tool selection;
+- a row that is unknown or pending;
+- a revert row ("preview the change again instead");
+- a row with an applied revert linked to it ("already reverted by #N");
+- a row with a `revert_refusal`, with that reason;
+- a row whose current `snapshot()` differs from its `after_json`.
+
+The snapshot uses the original payload. Otherwise it stores a revert row with:
+
+- `payload_json` = the original payload;
 - `before_json` = the current snapshot;
-- `diff_json` = the original diff with old and new swapped;
+- `diff_json` = the original diff with old and new swapped, which is accurate because the current state equals the original after state;
 - `reverts_change_id` set;
 - `acl_resources_json` = the original's resources plus `Magebit_Mcp::tool_change_revert_preview`;
-- `is_reversible` = 1.
+- `revert_refusal` = "A revert cannot be reverted; preview the change again."
 
-It returns the same fields as a preview.
+It returns the same fields as a preview. A revert is not reversible, so the chain stays one step long and "already reverted" needs only the link.
 
 ### ACL, domain and grid
 
@@ -105,8 +128,8 @@ It returns the same fields as a preview.
   - adds the label "Changes" for the `change` domain to `ToolDomain`.
 - The grid follows the audit log grid:
   - a `Changes` controller with `ADMIN_RESOURCE = 'Magebit_Mcp::mcp_changes'`, and a menu entry under `Magebit_Mcp::mcp`;
-  - a `magebit_mcp_change_listing` whose collection loads applied rows only and left-joins the reverting row;
-  - the columns ID, applied at, Admin user, client, tool, record (`entity_type` and `entity_id`), changes (the `diff_json` lines "record — field: old → new") and revert ("Can be reverted", "Not reversible", "Reverted by #N" or "Reverts #N");
+  - a `magebit_mcp_change_listing` whose collection loads applied rows only and left-joins the applied revert (`reverts_change_id` and `applied_at IS NOT NULL` in the join condition);
+  - the columns ID, applied at, Admin user, client, tool, record (`entity_type` and `entity_id`), changes (the `diff_json` lines "record — field: old → new") and revert ("Reversible", "Not reversible: <reason>", "Reverted by #N" or "Reverts #N");
   - filters and no actions.
 
 The alternative was the flow in `Budsies_Mcp`. It needs no fork code, but every write area of any module would then depend on a store module. The operator chose the fork. The cost is the extra files to rebase at each upstream release.
@@ -114,7 +137,9 @@ The alternative was the flow in `Budsies_Mcp`. It needs no fork code, but every 
 ## Risks / Trade-offs
 
 - [More fork code to rebase.] The change only adds files, `etc/` entries and documentation, and changes no existing class.
-- [Integer change IDs are guessable.] Apply is bound to the user and connection, and a revert needs the original change's permissions. The ID grants nothing by itself.
+- [Two connections of one user to one client can apply each other's previews.] The requirements accept it: the same person approved both, and the applying connection must allow changes and offer the preview tool.
+- [Integer change IDs are guessable.] Apply is bound to the user and client, and a revert needs the original change's permissions and tool. The ID grants nothing by itself.
+- [Locking reads can deadlock with other writers of the same rows.] MySQL rolls one side back. The apply fails, the row stays pending, and the user applies again.
 - [A handler's external effects, such as a customer email, are not rolled back.] Handlers send them after their database writes and before commit, as the store's standards require. A commit failure after sending is accepted.
 - [Change records grow without purging, and pending rows keep personal data until the next preview deletes them.] Both are behind the grid permission and the database. A purge setting can be added when the volume calls for it.
 
