@@ -9,7 +9,7 @@ The module already provides what the upload builds on:
 - the `mcp` frontend route and `Model/Url/PublicUrlBuilder`;
 - the change flow (`i-37398-change-flow`): a module's preview saves a pending change that lives at most `ModuleConfig::MAX_CHANGE_LIFETIME_MINUTES` (60), and its handler applies it.
 
-`Budsies_Mcp` first built this upload for product customization images (change `i-37402-magento-mcp-customizations` in the Magento repository). This change moves it here unchanged in behaviour, under a general tool name and with an `applied` folder, and makes the size and dimension limits settings. The Budsies option value image preview becomes the first consumer.
+`Budsies_Mcp` first built this upload for product customization images (change `i-37402-magento-mcp-customizations` in the Magento repository). This change moves it here under a general tool name and with an `applied` folder, makes the size and dimension limits settings, bounds the memory of processing, and makes the tool depend on the `imagick` extension. The Budsies option value image preview becomes the first consumer.
 
 ## Goals / Non-Goals
 
@@ -34,6 +34,8 @@ The module already provides what the upload builds on:
 - **Input.** `uploads`: 1 to 10 entries of `{format?}`, where `format` is `jpeg` or `png`.
 - **Result.** Per upload: `upload_id`, `upload_url`, `expires_at` and `command`. The audit summary holds the count and the upload IDs, never a token.
 - **Mode.** `WriteMode::WRITE`, because a link lets the client write a file into media. The write gate therefore refuses it on a server or connection without changes allowed.
+- **Availability.** It implements `AvailabilityAwareInterface`: without the `imagick` PHP extension, which the module's `composer.json` does not require and Magento lists as optional, `ToolAvailability` treats it as unregistered, so no link is issued that every upload would fail. The endpoint answers JSON 503 in that case for a link issued before the extension went away. Imagick is documented as a prerequisite of uploads; other tools need nothing new.
+- **Description.** Generic: what the link is for, that the `upload_id` goes to a module's preview tool, how to run the command with `FILE` set, and that the upload response gives the stored format and size or the refusal with the limit. It states no limit, since the limits are settings; the endpoint's refusal names the limit in force.
 - **Permissions.** Only its own resource. It wraps no Magento Admin action, so it has no underlying resource, and it knows nothing of the module that will use the image. An upload is unusable until a module's preview takes it, and that preview and its apply check the module's own permissions.
 - **Upload ID** is a random UUID from `Magento\Framework\DataObject\IdentityGeneratorInterface`.
 - **Command.** The tool takes no file name. Each command reads the file path from a shell variable that the agent sets, so no client text is ever interpolated: `curl -sS --globoff -T "$FILE" -H 'Authorization: Bearer <token>' '<url>'`. The token is base64url and the URL is built by `PublicUrlBuilder`, so both are safe inside single quotes. `--globoff` stops curl from expanding brackets and braces in the path. The JSON response says whether the upload was accepted.
@@ -50,9 +52,11 @@ A new group `image_upload`, **Image Uploads**, in the MCP Server section of `etc
 | --- | --- | --- | --- |
 | Upload Link Lifetime (minutes) | `magebit_mcp/image_upload/link_lifetime_minutes` | 30 | 5–120 |
 | Maximum Image Size (MB) | `magebit_mcp/image_upload/max_size_mb` | 5 | 1–20 |
-| Maximum Image Dimension (px) | `magebit_mcp/image_upload/max_dimension_px` | 3,000 | 500–6,000 |
+| Maximum Image Dimension (px) | `magebit_mcp/image_upload/max_dimension_px` | 3,000 | 500–4,000 |
 
-`Model/Upload/UploadConfig` reads them. Like `ModuleConfig::getChangeLifetimeSeconds()`, it takes a non-numeric value as the default and a value outside the range as the nearest limit. It is a class of its own, so `ModuleConfig` stays untouched. The lifetime takes effect for links issued afterwards, and the limits for uploads made afterwards. The dimension cap of 6,000 px keeps Imagick's memory for one image under about 300 MB. The size field's comment says that the web server must accept bodies of that size on `/mcp/upload/image`.
+`Model/Upload/UploadConfig` reads them. Like `ModuleConfig::getChangeLifetimeSeconds()`, it takes a non-numeric value as the default and a value outside the range as the nearest limit. It is a class of its own, so `ModuleConfig` stays untouched. The lifetime takes effect for links issued afterwards, and the limits for uploads made afterwards. The size field's comment says that the web server must accept bodies of that size on `/mcp/upload/image`.
+
+**Memory budget.** The file size does not bound the decoded image, so the dimension cap does. On the Budsies build (ImageMagick 7 Q16-HDRI), a decoded RGBA image takes 16 bytes per pixel, and flattening it for JPEG adds a second buffer of the same size. At most D² pixels are decoded (see "Processing"), so one upload needs at most 32 × D² bytes: about 288 MB at the default 3,000 px and 512 MB at the 4,000 px cap. That is too much to promise in the RAM of a PHP worker, so the processor sets Imagick's memory and map resource limits to 256 MiB while it works, and restores the previous limits in `finally`. Above that, ImageMagick uses its disk pixel cache: a large upload gets slower, but it does not take the worker's memory. The cap of 4,000 px keeps that disk cache and the time of one upload moderate.
 
 ### Endpoint
 
@@ -70,8 +74,8 @@ It answers JSON: the upload ID, the stored format, the dimensions and the stored
 
 `Model/Upload/ImageProcessor`, on Imagick:
 
-1. `pingImageBlob` reads the dimensions of every frame without decoding. A frame over the maximum dimension is refused, and so is a final image over it.
-2. Only the first frame is kept. Then `autoOrient()`, conversion to sRGB and `stripImage()`.
+1. `pingImageBlob` reads the dimensions of every frame without decoding. A frame over the maximum dimension is refused. So is a file whose frames together have more pixels than the maximum dimension squared, since `readImageBlob()` decodes every frame before the first is selected. The memory budget therefore holds for animations too.
+2. Within the memory limits of "Memory budget", `readImageBlob()` decodes the file, and only the first frame is kept. Then `autoOrient()`, conversion to sRGB and `stripImage()`.
 3. The format is the link's format, else PNG when the alpha channel has a non-opaque pixel, else JPEG at quality 90. A transparent image requested as JPEG is flattened on white.
 4. A result over the maximum size is refused.
 
@@ -93,7 +97,7 @@ It answers JSON: the upload ID, the stored format, the dimensions and the stored
 - `find(string $uploadId, int $adminUserId): ?array` returns null for an unknown upload or another user's, else `path` (relative to the media directory), `format`, `size`, `uploaded_at` (the file's modification time) and `usable`: whether the upload is younger than the current link lifetime. A preview refuses an upload that is not usable and asks for a new one.
 - `copyToApplied(string $pendingPath): string` copies the file to `pub/media/mcp/applied/<2 chars>/<2 chars>/<name>` unless that file exists, and returns `/mcp/applied/...`, the media-relative form that image rows store. It throws a `LocalizedException` when the pending file is gone, so the apply rolls back and staff preview again. It never moves the pending file, so a rolled-back apply loses nothing.
 
-A module that needs the image elsewhere, such as a product's media gallery, reads the pending file through the media directory at apply time. The module's payload carries the pending path from its preview.
+A module that keeps the image in permanent storage of its own, such as a product's media gallery, copies the pending file there directly at apply time and does not call `copyToApplied()`, so no unused second copy is made. It too leaves the pending file in place for the cleanup. The module's payload carries the pending path from its preview.
 
 ## Risks / Trade-offs
 
@@ -103,10 +107,11 @@ A module that needs the image elsewhere, such as a product's media gallery, read
 - [Applied copies are never deleted.] → A revert can show them again; the volume is small.
 - [A link needs no permission of the module that will use the image.] A user with only the tool's permission and changes allowed can store pending files. → They are unusable without the module's preview permissions and are deleted after 180 minutes.
 - [Raising the size setting above the web server's body limit makes larger uploads fail before Magento.] → The field's comment and `docs/AGENTS.md` say to raise both.
+- [Images above 256 MiB of working set, about 2,900 px with a JPEG flatten, use ImageMagick's disk cache.] Such an upload is slower and needs up to about 512 MB of temporary disk at the 4,000 px cap. → The worker's memory stays bounded; staff images are rarely that large.
 
 ## Migration Plan
 
-1. Deploy with `setup:upgrade`; the new resource and settings appear. No schema change.
+1. Make sure the `imagick` PHP extension is installed; without it the upload tool stays unavailable. Deploy with `setup:upgrade`; the new resource and settings appear. No schema change.
 2. Grant `Magebit_Mcp::tool_media_image_upload_link` to the roles that upload images.
 3. Make sure the web server and load balancer accept bodies up to the maximum image size on `/mcp/upload/image`.
 

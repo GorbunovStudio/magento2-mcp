@@ -17,6 +17,13 @@ Lets staff send images from any MCP client to Magento without the image bytes pa
 - **WHEN** staff ask for eleven upload links
 - **THEN** the call fails validation
 
+### Requirement: Upload links need the image processor
+`media.image.upload_link` SHALL be unavailable when the `imagick` PHP extension is missing, and the endpoint SHALL then refuse uploads with a JSON response. Other tools SHALL NOT depend on the extension.
+
+#### Scenario: Install without Imagick
+- **WHEN** the `imagick` extension is not loaded
+- **THEN** `tools/list` does not offer `media.image.upload_link`, and a call to it is answered as an unknown tool
+
 ### Requirement: Upload links need write access
 Issuing upload links SHALL count as a write: it SHALL be refused on a server or connection without changes allowed. It SHALL require the tool's own MCP permission.
 
@@ -55,7 +62,7 @@ The `curl` command SHALL take the local file path from a shell variable the agen
 - **THEN** the token does not appear in the request URL
 
 ### Requirement: Upload lifetime and limits are Admin settings
-The upload link lifetime (5 to 120 minutes, 30 by default), the maximum image size (1 to 20 MB, 5 by default) and the maximum image dimension (500 to 6,000 px, 3,000 by default) SHALL be store-wide settings in the MCP Server configuration. A value outside a range SHALL count as the nearest limit. A link SHALL keep the expiry it was issued with, and the limits SHALL apply to uploads made after they are changed.
+The upload link lifetime (5 to 120 minutes, 30 by default), the maximum image size (1 to 20 MB, 5 by default) and the maximum image dimension (500 to 4,000 px, 3,000 by default) SHALL be store-wide settings in the MCP Server configuration. A value outside a range SHALL count as the nearest limit. A link SHALL keep the expiry it was issued with, and the limits SHALL apply to uploads made after they are changed.
 
 #### Scenario: Changed lifetime
 - **WHEN** an admin sets the link lifetime to 60 minutes and staff then ask for a link
@@ -67,6 +74,14 @@ The upload link lifetime (5 to 120 minutes, 30 by default), the maximum image si
 
 ### Requirement: Stored images are processed
 The endpoint SHALL store a processed copy of each accepted image: oriented by its EXIF orientation, in sRGB, without metadata, as JPEG at quality 90, or as PNG when the image uses transparency, unless the link requested a format. A processed file over the maximum image size SHALL be refused.
+
+#### Scenario: Largest transparent image requested as JPEG
+- **WHEN** the maximum dimension is 4,000 px and a transparent 4,000 × 4,000 PNG is uploaded with a link that requested `jpeg`
+- **THEN** the stored file is a JPEG flattened on white, and Imagick's memory use stays within 256 MiB
+
+#### Scenario: Animation with many frames
+- **WHEN** an animation's frames are each within the maximum dimension but together have more pixels than the maximum dimension squared
+- **THEN** the upload is refused with the limit before the frames are decoded
 
 #### Scenario: Photo with EXIF data
 - **WHEN** a JPEG photo with camera, GPS and orientation metadata is uploaded
@@ -85,7 +100,7 @@ The endpoint SHALL store a processed copy of each accepted image: oriented by it
 - **THEN** the stored file is a PNG
 
 ### Requirement: Modules use uploads of the calling user
-A module SHALL find a pending upload only by its upload ID together with the Admin user it was issued to, and SHALL learn whether the upload is still younger than the link lifetime. Applying a change that uses an upload SHALL copy the file to the applied images folder, never move or overwrite it, and SHALL fail when the pending file is gone. Applied copies SHALL NOT be deleted.
+A module SHALL find a pending upload only by its upload ID together with the Admin user it was issued to, and SHALL learn whether the upload is still younger than the link lifetime. When a module asks for an applied copy, the file SHALL be copied to the applied images folder, never moved or overwritten, and the request SHALL fail when the pending file is gone. A module with permanent storage of its own MAY copy the pending file there instead. Applied copies SHALL NOT be deleted.
 
 #### Scenario: Another user's upload
 - **WHEN** a module looks up an upload ID issued to another Admin user
@@ -95,9 +110,9 @@ A module SHALL find a pending upload only by its upload ID together with the Adm
 - **WHEN** a module looks up an upload older than the link lifetime
 - **THEN** the upload is reported as no longer usable
 
-#### Scenario: Applied upload
-- **WHEN** a change that uses an upload is applied
-- **THEN** the image is copied to `pub/media/mcp/applied/`, and the copy stays after the pending file is cleaned up
+#### Scenario: Applied copy
+- **WHEN** a module's apply asks for an applied copy of an upload
+- **THEN** the image is copied to `pub/media/mcp/applied/`, the pending file stays in place, and the copy stays after the pending file is cleaned up
 
 ### Requirement: Unused pending uploads are deleted
 Pending uploads SHALL be deleted once they are older than 180 minutes, the highest link lifetime plus the highest pending change lifetime, so neither a pending change nor a still-valid link can depend on them, whatever the settings were changed to.
