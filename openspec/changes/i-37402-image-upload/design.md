@@ -56,7 +56,7 @@ A new group `image_upload`, **Image Uploads**, in the MCP Server section of `etc
 
 `Model/Upload/UploadConfig` reads them. Like `ModuleConfig::getChangeLifetimeSeconds()`, it takes a non-numeric value as the default and a value outside the range as the nearest limit. It is a class of its own, so `ModuleConfig` stays untouched. The lifetime takes effect for links issued afterwards, and the limits for uploads made afterwards. The size field's comment says that the web server must accept bodies of that size on `/mcp/upload/image`.
 
-**Memory budget.** The file size does not bound the decoded image, so the dimension cap does. On the Budsies build (ImageMagick 7 Q16-HDRI), a decoded RGBA image takes 16 bytes per pixel, and flattening it for JPEG adds a second buffer of the same size. At most D² pixels are decoded (see "Processing"), so one upload needs at most 32 × D² bytes: about 288 MB at the default 3,000 px and 512 MB at the 4,000 px cap. That is too much to promise in the RAM of a PHP worker, so the processor sets Imagick's memory and map resource limits to 256 MiB while it works, and restores the previous limits in `finally`. Above that, ImageMagick uses its disk pixel cache: a large upload gets slower, but it does not take the worker's memory. The cap of 4,000 px keeps that disk cache and the time of one upload moderate.
+**Memory budget.** The file size does not bound the decoded image, so the dimension cap does. On the Budsies build (ImageMagick 7 Q16-HDRI), a decoded RGBA image takes 16 bytes per pixel, and flattening it for JPEG adds a second buffer, of the first frame's canvas. At most D² pixels are decoded and the canvas is at most D × D (see "Processing"), so the pixel cache of one upload needs at most 32 × D² bytes: about 288 MB at the default 3,000 px and 512 MB at the 4,000 px cap. To keep that out of the worker's RAM, the processor bounds Imagick's in-memory pixel cache while it works. MEMORY and MAP are separate allowances in ImageMagick, so setting both to 256 MiB would allow 512 MiB. The processor therefore sets MEMORY to the lesser of its current limit and 256 MiB and MAP to 0, and restores both previous limits in `finally`. Above that, ImageMagick uses its disk pixel cache: a large upload gets slower, but its pixel cache in RAM stays within 256 MiB. This is a budget for the pixel cache, not a guarantee of the worker's total RAM, which also holds PHP, the request body and the encoder. On the local build, a transparent 4,000 × 4,000 PNG flattened to JPEG this way took 1.3 s, with the process's peak RSS rising by about 250 MB. The cap of 4,000 px keeps the disk cache and the time of one upload moderate.
 
 ### Endpoint
 
@@ -74,10 +74,10 @@ It answers JSON: the upload ID, the stored format, the dimensions and the stored
 
 `Model/Upload/ImageProcessor`, on Imagick:
 
-1. `pingImageBlob` reads the dimensions of every frame without decoding. A frame over the maximum dimension is refused. So is a file whose frames together have more pixels than the maximum dimension squared, since `readImageBlob()` decodes every frame before the first is selected. The memory budget therefore holds for animations too.
+1. `pingImageBlob` reads the dimensions of every frame and the first frame's canvas (`getImagePage()`) without decoding. A frame or a first-frame canvas over the maximum dimension is refused, since flattening for JPEG renders the whole canvas: a small frame on a large canvas would otherwise produce an oversized image. So is a file whose frames together have more pixels than the maximum dimension squared, since `readImageBlob()` decodes every frame before the first is selected. The memory budget therefore holds for animations and offset frames too.
 2. Within the memory limits of "Memory budget", `readImageBlob()` decodes the file, and only the first frame is kept. Then `autoOrient()`, conversion to sRGB and `stripImage()`.
 3. The format is the link's format, else PNG when the alpha channel has a non-opaque pixel, else JPEG at quality 90. A transparent image requested as JPEG is flattened on white.
-4. A result over the maximum size is refused.
+4. A result over the maximum size, or with a side over the maximum dimension, is refused. This final check stays as the guarantee for R10 whatever the input's geometry.
 
 ### Pending storage and cleanup
 
@@ -107,7 +107,7 @@ A module that keeps the image in permanent storage of its own, such as a product
 - [Applied copies are never deleted.] → A revert can show them again; the volume is small.
 - [A link needs no permission of the module that will use the image.] A user with only the tool's permission and changes allowed can store pending files. → They are unusable without the module's preview permissions and are deleted after 180 minutes.
 - [Raising the size setting above the web server's body limit makes larger uploads fail before Magento.] → The field's comment and `docs/AGENTS.md` say to raise both.
-- [Images above 256 MiB of working set, about 2,900 px with a JPEG flatten, use ImageMagick's disk cache.] Such an upload is slower and needs up to about 512 MB of temporary disk at the 4,000 px cap. → The worker's memory stays bounded; staff images are rarely that large.
+- [A pixel cache above 256 MiB, about 2,900 px with a JPEG flatten, goes to ImageMagick's disk cache.] Such an upload is slower and needs up to about 512 MB of temporary disk at the 4,000 px cap. → The pixel cache in RAM stays bounded; staff images are rarely that large.
 
 ## Migration Plan
 

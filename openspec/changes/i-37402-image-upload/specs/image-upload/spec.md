@@ -73,11 +73,15 @@ The upload link lifetime (5 to 120 minutes, 30 by default), the maximum image si
 - **THEN** an 8 MB photo of 3,500 px is accepted, and a 4,500 px image is refused with the 4,000 px limit
 
 ### Requirement: Stored images are processed
-The endpoint SHALL store a processed copy of each accepted image: oriented by its EXIF orientation, in sRGB, without metadata, as JPEG at quality 90, or as PNG when the image uses transparency, unless the link requested a format. A processed file over the maximum image size SHALL be refused.
+The endpoint SHALL store a processed copy of each accepted image: oriented by its EXIF orientation, in sRGB, without metadata, as JPEG at quality 90, or as PNG when the image uses transparency, unless the link requested a format. A processed file over the maximum image size, or with a side over the maximum dimension, SHALL be refused.
 
 #### Scenario: Largest transparent image requested as JPEG
 - **WHEN** the maximum dimension is 4,000 px and a transparent 4,000 × 4,000 PNG is uploaded with a link that requested `jpeg`
-- **THEN** the stored file is a JPEG flattened on white, and Imagick's memory use stays within 256 MiB
+- **THEN** the stored file is a JPEG flattened on white, Imagick's MEMORY use stays within 256 MiB and its MAP use stays at zero
+
+#### Scenario: Small frame on a large canvas
+- **WHEN** with the default settings a GIF has one 200 × 100 frame on a 3,100 × 500 canvas
+- **THEN** the upload is refused with the 3,000 px limit before the image is decoded, and nothing is stored
 
 #### Scenario: Animation with many frames
 - **WHEN** an animation's frames are each within the maximum dimension but together have more pixels than the maximum dimension squared
