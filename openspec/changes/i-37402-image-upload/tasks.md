@@ -4,6 +4,7 @@ Unit tests and PHPStan run in a Magento project that has this branch installed a
 
 ## 1. Settings, token, processing and storage
 
+- [ ] 1.0 Add `"ext-imagick": "*"` to `require` in `composer.json`. In the store, check that `composer update magebitcom/magento2-mcp-module` and `composer install` pass in the app container and in the image where the production build runs Composer.
 - [ ] 1.1 Add the **Image Uploads** group with its three fields to `etc/adminhtml/system.xml`, their defaults to `etc/config.xml`, and `Model/Upload/UploadConfig` as design.md describes. Unit tests: each getter for an unset value, a configured value, values below and above the range (the dimension clamped to 500 and 4,000), and a non-numeric value.
 - [ ] 1.2 Add `Model/Upload/UploadToken` and `Model/Upload/ImageProcessor`, reading the limits from `UploadConfig`, with the frame-area check and the Imagick resource limits of design.md. Unit tests with small generated images:
   - token signature, expiry and tampering;
@@ -24,13 +25,13 @@ Unit tests and PHPStan run in a Magento project that has this branch installed a
 
 ## 2. Endpoint and tool
 
-- [ ] 2.1 Add `Controller/Upload/Image` as design.md describes. Unit tests: JSON 503 without the `imagick` extension; a missing, invalid or expired token; a reused link; missing `Content-Length`; a body over the configured maximum size; a non-image; and the success response with ID, format, dimensions and size, the file under `mcp/pending/` and the cleanup run.
-- [ ] 2.2 Add `Tool/Media/ImageUploadLink` (`media.image.upload_link`) with `Magebit_Mcp::tool_media_image_upload_link`, its `ToolRegistry` entry, the `media` domain label, `AvailabilityAwareInterface` on the `imagick` extension, and the generic description of design.md, written anew rather than copied from the store's tool. Unit tests: `isAvailable()` with and without the extension (behind an injectable check); 1–10 uploads and the expiry from the configured lifetime; per entry the URL, expiry and command `curl -sS --globoff -T "$FILE" -H 'Authorization: Bearer <token>' '<url>'` with no client text; `jpeg` and `png` accepted and another format refused; `WriteMode::WRITE`; the audit summary with the count and IDs but no token; and a description that names no customization and no limit.
+- [ ] 2.1 Add `Controller/Upload/Image` as design.md describes. Unit tests: a missing, invalid or expired token; a reused link; missing `Content-Length`; a body over the configured maximum size; a non-image; and the success response with ID, format, dimensions and size, the file under `mcp/pending/` and the cleanup run.
+- [ ] 2.2 Add `Tool/Media/ImageUploadLink` (`media.image.upload_link`) with `Magebit_Mcp::tool_media_image_upload_link`, its `ToolRegistry` entry, the `media` domain label, and the generic description of design.md, written anew rather than copied from the store's tool. Unit tests: 1–10 uploads and the expiry from the configured lifetime; per entry the URL, expiry and command `curl -sS --globoff -T "$FILE" -H 'Authorization: Bearer <token>' '<url>'` with no client text; `jpeg` and `png` accepted and another format refused; `WriteMode::WRITE`; the audit summary with the count and IDs but no token; and a description that names no customization and no limit.
 - [ ] 2.3 Check that `bin/magento magebit:mcp:tools:validate-acl` passes and that `magebit:mcp:tools:list` shows `media.image.upload_link` as a write tool.
 
 ## 3. Documentation
 
-- [ ] 3.1 Add the tool, the endpoint, the three settings, the `imagick` prerequisite and the body size requirement to `README.md`. Describe using an upload in a module's preview and apply (`find()`, `usable`, the pending path in the payload, `copyToApplied()` or a direct copy into the module's own permanent storage) with a short example in `docs/EXTENDING.md`. Add the body size check for `/mcp/upload/image` to `docs/AGENTS.md`. Check that the example's class and method names match the code.
+- [ ] 3.1 Add the tool, the endpoint, the three settings, the `imagick` requirement and the body size requirement to `README.md`. Describe using an upload in a module's preview and apply (`find()`, `usable`, the pending path in the payload, `copyToApplied()` or a direct copy into the module's own permanent storage) with a short example in `docs/EXTENDING.md`. Add the body size check for `/mcp/upload/image` to `docs/AGENTS.md`. Check that the example's class and method names match the code.
 
 ## 4. Checks
 

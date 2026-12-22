@@ -17,13 +17,6 @@ Lets staff send images from any MCP client to Magento without the image bytes pa
 - **WHEN** staff ask for eleven upload links
 - **THEN** the call fails validation
 
-### Requirement: Upload links need the image processor
-`media.image.upload_link` SHALL be unavailable when the `imagick` PHP extension is missing, and the endpoint SHALL then refuse uploads with a JSON response. Other tools SHALL NOT depend on the extension.
-
-#### Scenario: Install without Imagick
-- **WHEN** the `imagick` extension is not loaded
-- **THEN** `tools/list` does not offer `media.image.upload_link`, and a call to it is answered as an unknown tool
-
 ### Requirement: Upload links need write access
 Issuing upload links SHALL count as a write: it SHALL be refused on a server or connection without changes allowed. It SHALL require the tool's own MCP permission.
 

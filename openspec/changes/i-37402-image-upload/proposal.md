@@ -12,7 +12,7 @@ MCP clients cannot send an image to Magento through a tool call without the byte
 - **A contract for modules.** A module's preview finds an upload of the calling user by its ID and learns whether it is still usable. Its handler copies the file to `pub/media/mcp/applied/` when it applies the change; applied copies are never deleted, so reverts keep their files.
 - **Settings.** A new **Image Uploads** group in Stores > Configuration > Magebit > MCP Server: **Upload Link Lifetime (minutes)** (30 by default), **Maximum Image Size (MB)** (5) and **Maximum Image Dimension (px)** (3,000, at most 4,000 so that processing stays within a bounded working set).
 - A new ACL resource, `Magebit_Mcp::tool_media_image_upload_link`.
-- The upload needs the `imagick` PHP extension. Without it the tool is unavailable; the module does not require the extension, so other tools are unaffected.
+- The module's `composer.json` requires the `imagick` PHP extension (`ext-imagick`), which processing needs.
 
 ## Capabilities
 
@@ -26,9 +26,9 @@ None.
 
 ## Impact
 
-- Code: `Tool/Media/ImageUploadLink`, `Controller/Upload/Image`, `Model/Upload/` (token, processor, configuration, pending storage and cleanup), `Api/ImageUploadsInterface` with its implementation, `etc/acl.xml`, `etc/di.xml`, `etc/adminhtml/system.xml`, `etc/config.xml`. No table.
+- Code: `composer.json` (`ext-imagick`), `Tool/Media/ImageUploadLink`, `Controller/Upload/Image`, `Model/Upload/` (token, processor, configuration, pending storage and cleanup), `Api/ImageUploadsInterface` with its implementation, `etc/acl.xml`, `etc/di.xml`, `etc/adminhtml/system.xml`, `etc/config.xml`. No table.
 - Behaviour of existing tools: unchanged. The tool uses the existing write gate and per-call permission checks.
 - Upstream: new files plus additions to `etc/` and the documentation, with no change to existing classes.
-- Operations: the `imagick` extension must be installed for uploads, and the web server and load balancer must accept request bodies up to the maximum image size on `/mcp/upload/image`.
-- Docs: `README.md` (tool, endpoint, settings, body size, the Imagick prerequisite), `docs/EXTENDING.md` (using an upload in a preview and apply) and `docs/AGENTS.md` (the body size check).
+- Operations: every environment that runs `composer install` or the module needs the `imagick` extension, and the web server and load balancer must accept request bodies up to the maximum image size on `/mcp/upload/image`.
+- Docs: `README.md` (tool, endpoint, settings, body size, the Imagick requirement), `docs/EXTENDING.md` (using an upload in a preview and apply) and `docs/AGENTS.md` (the body size check).
 - First consumer: the option value image preview of `Budsies_Mcp` (change `i-37402-magento-mcp-customizations` in the Magento repository), which moves its own upload code here.

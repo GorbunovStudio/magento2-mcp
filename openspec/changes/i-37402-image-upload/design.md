@@ -9,7 +9,7 @@ The module already provides what the upload builds on:
 - the `mcp` frontend route and `Model/Url/PublicUrlBuilder`;
 - the change flow (`i-37398-change-flow`): a module's preview saves a pending change that lives at most `ModuleConfig::MAX_CHANGE_LIFETIME_MINUTES` (60), and its handler applies it.
 
-`Budsies_Mcp` first built this upload for product customization images (change `i-37402-magento-mcp-customizations` in the Magento repository). This change moves it here under a general tool name and with an `applied` folder, makes the size and dimension limits settings, bounds the memory of processing, and makes the tool depend on the `imagick` extension. The Budsies option value image preview becomes the first consumer.
+`Budsies_Mcp` first built this upload for product customization images (change `i-37402-magento-mcp-customizations` in the Magento repository). This change moves it here under a general tool name and with an `applied` folder, makes the size and dimension limits settings, bounds the memory of processing, and requires the `imagick` extension in `composer.json`. The Budsies option value image preview becomes the first consumer.
 
 ## Goals / Non-Goals
 
@@ -34,7 +34,6 @@ The module already provides what the upload builds on:
 - **Input.** `uploads`: 1 to 10 entries of `{format?}`, where `format` is `jpeg` or `png`.
 - **Result.** Per upload: `upload_id`, `upload_url`, `expires_at` and `command`. The audit summary holds the count and the upload IDs, never a token.
 - **Mode.** `WriteMode::WRITE`, because a link lets the client write a file into media. The write gate therefore refuses it on a server or connection without changes allowed.
-- **Availability.** It implements `AvailabilityAwareInterface`: without the `imagick` PHP extension, which the module's `composer.json` does not require and Magento lists as optional, `ToolAvailability` treats it as unregistered, so no link is issued that every upload would fail. The endpoint answers JSON 503 in that case for a link issued before the extension went away. Imagick is documented as a prerequisite of uploads; other tools need nothing new.
 - **Description.** Generic: what the link is for, that the `upload_id` goes to a module's preview tool, how to run the command with `FILE` set, and that the upload response gives the stored format and size or the refusal with the limit. It states no limit, since the limits are settings; the endpoint's refusal names the limit in force.
 - **Permissions.** Only its own resource. It wraps no Magento Admin action, so it has no underlying resource, and it knows nothing of the module that will use the image. An upload is unusable until a module's preview takes it, and that preview and its apply check the module's own permissions.
 - **Upload ID** is a random UUID from `Magento\Framework\DataObject\IdentityGeneratorInterface`.
@@ -72,7 +71,8 @@ It answers JSON: the upload ID, the stored format, the dimensions and the stored
 
 ### Processing
 
-`Model/Upload/ImageProcessor`, on Imagick:
+`Model/Upload/ImageProcessor`, on Imagick. The module's `composer.json` requires `ext-imagick`, so an install without the extension fails at `composer install` instead of offering a tool whose uploads cannot be processed. Magento lists the extension as optional, so this is a new requirement for every install of the module.
+
 
 1. `pingImageBlob` reads the dimensions of every frame and the first frame's canvas (`getImagePage()`) without decoding. A frame or a first-frame canvas over the maximum dimension is refused, since flattening for JPEG renders the whole canvas: a small frame on a large canvas would otherwise produce an oversized image. So is a file whose frames together have more pixels than the maximum dimension squared, since `readImageBlob()` decodes every frame before the first is selected. The memory budget therefore holds for animations and offset frames too.
 2. Within the memory limits of "Memory budget", `readImageBlob()` decodes the file, and only the first frame is kept. Then `autoOrient()`, conversion to sRGB and `stripImage()`.
@@ -106,12 +106,13 @@ A module that keeps the image in permanent storage of its own, such as a product
 - [An apply that copies a file and then rolls back leaves the copy in `mcp/applied/`.] → Such failures are rare, and removing these copies safely would need file tracking, which costs more than the files.
 - [Applied copies are never deleted.] → A revert can show them again; the volume is small.
 - [A link needs no permission of the module that will use the image.] A user with only the tool's permission and changes allowed can store pending files. → They are unusable without the module's preview permissions and are deleted after 180 minutes.
+- [Every install of the module now needs the `imagick` extension, also one that never uploads images.] → The Budsies runtime image has it, and task 1.0 checks the image the production build runs Composer in. A requirement checked by Composer is simpler than an availability check in the tool and the endpoint.
 - [Raising the size setting above the web server's body limit makes larger uploads fail before Magento.] → The field's comment and `docs/AGENTS.md` say to raise both.
 - [A pixel cache above 256 MiB, about 2,900 px with a JPEG flatten, goes to ImageMagick's disk cache.] Such an upload is slower and needs up to about 512 MB of temporary disk at the 4,000 px cap. → The pixel cache in RAM stays bounded; staff images are rarely that large.
 
 ## Migration Plan
 
-1. Make sure the `imagick` PHP extension is installed; without it the upload tool stays unavailable. Deploy with `setup:upgrade`; the new resource and settings appear. No schema change.
+1. Make sure the `imagick` PHP extension is installed wherever Composer and Magento run; `composer install` refuses the module without it. Deploy with `setup:upgrade`; the new resource and settings appear. No schema change.
 2. Grant `Magebit_Mcp::tool_media_image_upload_link` to the roles that upload images.
 3. Make sure the web server and load balancer accept bodies up to the maximum image size on `/mcp/upload/image`.
 
