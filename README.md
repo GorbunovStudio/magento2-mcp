@@ -47,6 +47,7 @@ The base module ships the transport, authentication, ACL, audit log, and tool re
 - Scheduled-job diagnostics (`system.cron.status`), so the AI can answer "why didn't that run automatically?" — per-job last success/error, stuck-job detection, and per-group retention. Absent run history is not evidence a job never ran: Magento prunes successful cron rows aggressively (60 minutes by default), so `no_run_history` is normal for most of the day on any job that doesn't run every few minutes
 - Read-only log diagnostics (`system.log.list` / `system.log.tail` / `system.log.grep`), so the AI can read `var/log` without shell access — basename-only, `.log` files only. Every read is bounded (line and match caps, a total byte budget) and never loads a whole file. Log lines routinely contain customer PII, tokens, or credentials, so grant the underlying tool ACLs to admin roles accordingly
 - MCP prompt support (see examples in [Prompt/System](Prompt/System/) directory)
+- Image uploads outside MCP calls: `media.image.upload_link` returns single-use links, and the client sends each image with `curl` to `PUT /mcp/upload/image`, so the image bytes never pass through the model. The endpoint stores a processed copy (upright, sRGB, without metadata, JPEG or PNG) under `pub/media/mcp/pending/`, and a module's change preview can use it by its upload ID (permission `Magebit_Mcp::tool_media_image_upload_link`; a write tool). Needs the `imagick` PHP extension. See [docs/EXTENDING.md](docs/EXTENDING.md#using-uploaded-images-in-a-change)
 - A shared change flow for tools that modify data: a preview tool saves a pending change, `change.apply` applies it once for the same Admin user and connection within 15 minutes (setting **Pending Change Lifetime (minutes)** under MCP Server → General, 1–60) and refuses records that changed since, every applied change is recorded in the read-only **System → MCP → Changes** grid (permission `Magebit_Mcp::mcp_changes`, since records can hold personal data), and `change.revert_preview` with `change.apply` reverts a reversible change. Both tools have their own permission (`Magebit_Mcp::tool_change_apply`, `Magebit_Mcp::tool_change_revert_preview`). See [docs/EXTENDING.md](docs/EXTENDING.md#changes-with-a-preview-apply-and-revert)
 
 ## Quick start
@@ -67,7 +68,7 @@ bin/magento module:enable Magebit_Mcp
 bin/magento setup:upgrade
 ```
 
-That gives you the server and its `system.*` tools, and nothing else.
+That gives you the server and its `system.*` tools, and nothing else. The module requires the `imagick` PHP extension (`ext-imagick`) for image uploads, so `composer require` fails where it is missing.
 
 ### Installing everything at once
 
@@ -250,6 +251,9 @@ Configuration lives under **Stores → Configuration → Magebit → MCP Server*
 | **General → Server Description** | empty | Optional free-text hint advertised alongside the server name. |
 | **General → Allow Write Tools** | Yes | Global toggle. A token's per-row write flag is only honoured when this is on. |
 | **General → Max Request Body (KB)** | `256` | Largest accepted `POST /mcp` body, clamped to 64–32768. Raise only if you upload product images through MCP — base64 inflates a file by about a third, so an 8 MB photo needs roughly `11000`. Your web server's own limit (nginx `client_max_body_size`, Apache `LimitRequestBody`) applies first and must be raised to match. |
+| **Image Uploads → Upload Link Lifetime (minutes)** | `30` | How long a link accepts its upload, and how long the upload can then be used in a preview. Clamped to 5–120. |
+| **Image Uploads → Maximum Image Size (MB)** | `5` | Largest accepted upload and stored image, clamped to 1–20. Your web server's limit for `/mcp/upload/image` (nginx `client_max_body_size`, Apache `LimitRequestBody`) must be at least as high. |
+| **Image Uploads → Maximum Image Dimension (px)** | `3000` | Longest side an image may have, clamped to 500–4000. |
 | **Security → Allowed Origins** | localhost + Claude, ChatGPT, Gemini, Copilot, Grok and Perplexity | One origin per line. Trailing `*` is allowed. Tighten for production. |
 | **Audit Log → Retention (days)** | `90` | Older rows are purged by the `magebit_mcp_audit_purge` cron. `0` disables purging. |
 | **Rate Limiting → Enabled** | No | Caps `tools/call` requests per (admin, tool) per minute. Recommended for production. |

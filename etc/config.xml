@@ -10,6 +10,11 @@
                 <max_body_kb>256</max_body_kb>
                 <change_lifetime_minutes>15</change_lifetime_minutes>
             </general>
+            <image_upload>
+                <link_lifetime_minutes>30</link_lifetime_minutes>
+                <max_size_mb>5</max_size_mb>
+                <max_dimension_px>3000</max_dimension_px>
+            </image_upload>
             <server_info>
                 <description>MCP Server for this Magento store. Exposes catalog, sales, customer, CMS, marketing, and reporting operations as tools.</description>
                 <instructions>You are connected to a Magento 2 commerce backend via MCP. Prefer the most specific tool for each task — for example, fetch a single product by SKU rather than searching when you already know the SKU. Some tools perform writes; use those only when the user has explicitly asked to change store data.</instructions>

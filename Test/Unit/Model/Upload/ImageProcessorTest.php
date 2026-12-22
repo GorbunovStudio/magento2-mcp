@@ -1,0 +1,209 @@
+<?php
+/**
+ * @author    Magebit <info@magebit.com>
+ * @copyright Copyright (c) Magebit, Ltd. (https://magebit.com)
+ * @license   MIT
+ */
+declare(strict_types=1);
+
+namespace Magebit\Mcp\Test\Unit\Model\Upload;
+
+use Magebit\Mcp\Exception\UploadRefusedException;
+use Magebit\Mcp\Model\Upload\ImageProcessor;
+use Magebit\Mcp\Model\Upload\UploadConfig;
+use Imagick;
+use ImagickPixel;
+use PHPUnit\Framework\TestCase;
+
+class ImageProcessorTest extends TestCase
+{
+    private const MAX_BYTES = 5 * 1024 * 1024;
+
+    private ImageProcessor $processor;
+
+    protected function setUp(): void
+    {
+        $this->processor = $this->processor();
+    }
+
+    private function processor(int $maxDimension = 3000, int $maxBytes = self::MAX_BYTES): ImageProcessor
+    {
+        return new ImageProcessor($this->createConfiguredMock(
+            UploadConfig::class,
+            ['getMaxDimension' => $maxDimension, 'getMaxBytes' => $maxBytes]
+        ));
+    }
+
+    private function image(int $width, int $height, string $format, bool $transparent = false): string
+    {
+        $image = new Imagick();
+        $image->newImage($width, $height, new ImagickPixel($transparent ? 'transparent' : 'red'));
+        $image->setImageFormat($format);
+
+        return $image->getImageBlob();
+    }
+
+    public function testAnOpaquePngBecomesAJpegAndATransparentOneStaysAPng(): void
+    {
+        $this->assertSame('jpg', $this->processor->process($this->image(20, 10, 'png'), null)['format']);
+        $this->assertSame('png', $this->processor->process($this->image(20, 10, 'png', true), null)['format']);
+    }
+
+    public function testARequestedFormatWins(): void
+    {
+        $this->assertSame('png', $this->processor->process($this->image(20, 10, 'jpeg'), 'png')['format']);
+        $flattened = $this->processor->process($this->image(20, 10, 'png', true), 'jpg');
+        $this->assertSame('jpg', $flattened['format']);
+    }
+
+    public function testAnImageOver3000PixelsIsRefusedBeforeDecoding(): void
+    {
+        $this->expectException(UploadRefusedException::class);
+        $this->expectExceptionCode(422);
+        $this->processor->process($this->image(3001, 5, 'png'), null);
+    }
+
+    public function testANonImageIsRefused(): void
+    {
+        $this->expectException(UploadRefusedException::class);
+        $this->expectExceptionCode(422);
+        $this->processor->process('<?php echo 1;', null);
+    }
+
+    public function testExifOrientationIsAppliedAndMetadataIsStripped(): void
+    {
+        $photo = $this->image(40, 20, 'jpeg');
+        // An EXIF segment with the make of the camera and the orientation "rotate 90° clockwise" (6).
+        $make = "SECRETCAM\0";
+        $directory = pack('v', 2)
+            . pack('vvVV', 0x010F, 2, strlen($make), 8 + 2 + 24 + 4)
+            . pack('vvVvv', 0x0112, 3, 1, 6, 0)
+            . pack('V', 0);
+        $exif = "Exif\0\0" . 'II' . pack('v', 42) . pack('V', 8) . $directory . $make;
+        $photo = substr($photo, 0, 2) . "\xFF\xE1" . pack('n', strlen($exif) + 2) . $exif . substr($photo, 2);
+        $this->assertStringContainsString('SECRETCAM', $photo);
+
+        $result = $this->processor->process($photo, null);
+
+        $this->assertSame([20, 40], [$result['width'], $result['height']]);
+        $this->assertStringNotContainsString('SECRETCAM', $result['data']);
+        $stored = new Imagick();
+        $stored->readImageBlob($result['data']);
+        $this->assertSame([], $stored->getImageProfiles('*', false));
+        $this->assertSame([], $stored->getImageProperties('exif:*'));
+    }
+
+    public function testOnlyTheFirstFrameOfAnAnimationIsKept(): void
+    {
+        $animation = new Imagick();
+        foreach (['red', 'green'] as $colour) {
+            $frame = new Imagick();
+            $frame->newImage(10, 10, new ImagickPixel($colour));
+            $frame->setImageFormat('gif');
+            $animation->addImage($frame);
+        }
+        $animation->setFormat('gif');
+
+        $result = $this->processor->process($animation->getImagesBlob(), 'png');
+
+        $stored = new Imagick();
+        $stored->readImageBlob($result['data']);
+        $this->assertSame(1, $stored->getNumberImages());
+        $this->assertSame(['r' => 255, 'g' => 0, 'b' => 0], array_slice($stored->getImagePixelColor(1, 1)->getColor(), 0, 3));
+    }
+
+    public function testAnOversizedFirstFrameIsRefusedWhenALaterFrameIsSmall(): void
+    {
+        $animation = new Imagick();
+        foreach ([3001, 200] as $width) {
+            $frame = new Imagick();
+            $frame->newImage($width, 5, new ImagickPixel('red'));
+            $frame->setImageFormat('tiff');
+            $animation->addImage($frame);
+        }
+        $animation->setFormat('tiff');
+
+        $this->expectException(UploadRefusedException::class);
+        $this->expectExceptionCode(422);
+        $this->processor->process($animation->getImagesBlob(), null);
+    }
+
+    public function testAProcessedResultOverTheMaximumSizeIsRefused(): void
+    {
+        $image = new Imagick();
+        $image->newImage(2500, 2500, new ImagickPixel('gray'));
+        $image->addNoiseImage(Imagick::NOISE_RANDOM);
+        $image->setImageFormat('png');
+        $blob = $image->getImageBlob();
+        $maxBytes = 1024 * 1024;
+        $this->assertGreaterThan($maxBytes, strlen($blob));
+
+        $this->expectException(UploadRefusedException::class);
+        $this->expectExceptionCode(413);
+        $this->processor(3000, $maxBytes)->process($blob, 'png');
+    }
+
+    public function testAConfiguredDimensionLimitApplies(): void
+    {
+        $this->assertSame(3500, $this->processor(4000)->process($this->image(3500, 5, 'png'), null)['width']);
+
+        $this->expectException(UploadRefusedException::class);
+        $this->expectExceptionMessage('over 1000 px');
+        $this->processor(1000)->process($this->image(1001, 5, 'png'), null);
+    }
+
+    public function testASmallFrameOnALargeCanvasIsRefusedBeforeDecoding(): void
+    {
+        $frame = new Imagick();
+        $frame->newImage(200, 100, new ImagickPixel('red'));
+        $frame->setImageFormat('gif');
+        $frame->setImagePage(3100, 500, 0, 0);
+
+        $this->expectException(UploadRefusedException::class);
+        $this->expectExceptionCode(422);
+        $this->expectExceptionMessage('over 3000 px');
+        $this->processor->process($frame->getImageBlob(), null);
+    }
+
+    public function testFramesThatTogetherHaveMorePixelsThanTheLimitSquaredAreRefused(): void
+    {
+        $animation = new Imagick();
+        for ($i = 0; $i < 3; $i++) {
+            $frame = new Imagick();
+            $frame->newImage(500, 400, new ImagickPixel('red'));
+            $frame->setImageFormat('tiff');
+            $animation->addImage($frame);
+        }
+        $animation->setFormat('tiff');
+
+        $this->expectException(UploadRefusedException::class);
+        $this->expectExceptionMessage('more pixels');
+        $this->processor(500)->process($animation->getImagesBlob(), null);
+    }
+
+    public function testATransparentImageRequestedAsJpegIsFlattenedOnWhite(): void
+    {
+        $result = $this->processor->process($this->image(20, 10, 'png', true), 'jpg');
+
+        $stored = new Imagick();
+        $stored->readImageBlob($result['data']);
+        $this->assertSame('JPEG', $stored->getImageFormat());
+        $this->assertSame(['r' => 255, 'g' => 255, 'b' => 255], array_slice($stored->getImagePixelColor(1, 1)->getColor(), 0, 3));
+    }
+
+    public function testThePixelCacheLimitsAreRestoredAfterASuccessAndAfterARefusal(): void
+    {
+        $memory = Imagick::getResourceLimit(Imagick::RESOURCETYPE_MEMORY);
+        $map = Imagick::getResourceLimit(Imagick::RESOURCETYPE_MAP);
+
+        $this->processor->process($this->image(20, 10, 'png'), null);
+        try {
+            $this->processor(500)->process($this->image(20, 10, 'png'), 'png');
+            $this->processor->process('not an image', null);
+        } catch (UploadRefusedException) {
+        }
+
+        $this->assertSame($memory, Imagick::getResourceLimit(Imagick::RESOURCETYPE_MEMORY));
+        $this->assertSame($map, Imagick::getResourceLimit(Imagick::RESOURCETYPE_MAP));
+    }
+}
