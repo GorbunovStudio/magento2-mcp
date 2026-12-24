@@ -9,7 +9,9 @@ The module already provides what the upload builds on:
 - the `mcp` frontend route and `Model/Url/PublicUrlBuilder`;
 - the change flow (`i-37398-change-flow`): a module's preview saves a pending change that lives at most `ModuleConfig::MAX_CHANGE_LIFETIME_MINUTES` (60), and its handler applies it.
 
-`Budsies_Mcp` first built this upload for product customization images (change `i-37402-magento-mcp-customizations` in the Magento repository). This change moves it here under a general tool name and with an `applied` folder, makes the size and dimension limits settings, bounds the memory of processing, and requires the `imagick` extension in `composer.json`. The Budsies option value image preview becomes the first consumer.
+`Budsies_Mcp` first built this upload for product customization images (change `i-37402-magento-mcp-customizations` in the Magento repository). This change moves it here under a general tool name and with an `applied` folder, makes the size and dimension limits settings, bounds the memory of processing, compresses the stored images, and requires the `imagick` extension in `composer.json`. The Budsies option value image preview becomes the first consumer.
+
+The first version stored JPEG at quality 90, where ImageMagick keeps full chroma resolution (4:4:4), and PNG with Imagick's defaults. On sample images from the Budsies media, that made 1,500 × 1,500 JPEG uploads 35–40 % larger than uploaded (309 KB became 426 KB; quality 82 with 4:2:0 gave 352 KB), and left 220–400 KB PNGs almost unchanged, where `pngquant` made them 3.5–4 times smaller. The compression below uses Imagick settings and the `pngquant` binary already in the Budsies image, with no new dependency.
 
 ## Goals / Non-Goals
 
@@ -52,8 +54,9 @@ A new group `image_upload`, **Image Uploads**, in the MCP Server section of `etc
 | Upload Link Lifetime (minutes) | `magebit_mcp/image_upload/link_lifetime_minutes` | 30 | 5–120 |
 | Maximum Image Size (MB) | `magebit_mcp/image_upload/max_size_mb` | 5 | 1–20 |
 | Maximum Image Dimension (px) | `magebit_mcp/image_upload/max_dimension_px` | 3,000 | 500–4,000 |
+| JPEG Quality | `magebit_mcp/image_upload/jpeg_quality` | 82 | 60–95 |
 
-`Model/Upload/UploadConfig` reads them. Like `ModuleConfig::getChangeLifetimeSeconds()`, it takes a non-numeric value as the default and a value outside the range as the nearest limit. It is a class of its own, so `ModuleConfig` stays untouched. The lifetime takes effect for links issued afterwards, and the limits for uploads made afterwards. The size field's comment says that the web server must accept bodies of that size on `/mcp/upload/image`.
+`Model/Upload/UploadConfig` reads them. Like `ModuleConfig::getChangeLifetimeSeconds()`, it takes a non-numeric value as the default and a value outside the range as the nearest limit. It is a class of its own, so `ModuleConfig` stays untouched. The lifetime takes effect for links issued afterwards, and the limits and the quality for uploads made afterwards. The quality range keeps out values that show visible artefacts (below 60) or only add bytes (above 95). The size field's comment says that the web server must accept bodies of that size on `/mcp/upload/image`.
 
 **Memory budget.** The file size does not bound the decoded image, so the dimension cap does. On the Budsies build (ImageMagick 7 Q16-HDRI), a decoded RGBA image takes 16 bytes per pixel, and flattening it for JPEG adds a second buffer, of the first frame's canvas. At most D² pixels are decoded and the canvas is at most D × D (see "Processing"), so the pixel cache of one upload needs at most 32 × D² bytes: about 288 MB at the default 3,000 px and 512 MB at the 4,000 px cap. To keep that out of the worker's RAM, the processor bounds Imagick's in-memory pixel cache while it works. MEMORY and MAP are separate allowances in ImageMagick, so setting both to 256 MiB would allow 512 MiB. The processor therefore sets MEMORY to the lesser of its current limit and 256 MiB and MAP to 0, and restores both previous limits in `finally`. Above that, ImageMagick uses its disk pixel cache: a large upload gets slower, but its pixel cache in RAM stays within 256 MiB. This is a budget for the pixel cache, not a guarantee of the worker's total RAM, which also holds PHP, the request body and the encoder. On the local build, a transparent 4,000 × 4,000 PNG flattened to JPEG this way took 1.3 s, with the process's peak RSS rising by about 250 MB. The cap of 4,000 px keeps the disk cache and the time of one upload moderate.
 
@@ -76,8 +79,15 @@ It answers JSON: the upload ID, the stored format, the dimensions and the stored
 
 1. `pingImageBlob` reads the dimensions of every frame and the first frame's canvas (`getImagePage()`) without decoding. A frame or a first-frame canvas over the maximum dimension is refused, since flattening for JPEG renders the whole canvas: a small frame on a large canvas would otherwise produce an oversized image. So is a file whose frames together have more pixels than the maximum dimension squared, since `readImageBlob()` decodes every frame before the first is selected. The memory budget therefore holds for animations and offset frames too.
 2. Within the memory limits of "Memory budget", `readImageBlob()` decodes the file, and only the first frame is kept. Then `autoOrient()`, conversion to sRGB and `stripImage()`.
-3. The format is the link's format, else PNG when the alpha channel has a non-opaque pixel, else JPEG at quality 90. A transparent image requested as JPEG is flattened on white.
-4. A result over the maximum size, or with a side over the maximum dimension, is refused. This final check stays as the guarantee for R10 whatever the input's geometry.
+3. The format is the link's format, else PNG when the alpha channel has a non-opaque pixel, else JPEG. A transparent image requested as JPEG is flattened on white.
+4. The image is compressed as "Compression" describes.
+5. A result over the maximum size, or with a side over the maximum dimension, is refused. This final check stays as the guarantee for R10 whatever the input's geometry.
+
+### Compression
+
+- **JPEG** is encoded at the JPEG Quality setting, progressive (`setInterlaceScheme(Imagick::INTERLACE_PLANE)`), with 4:2:0 chroma subsampling set explicitly (`setOption('jpeg:sampling-factor', '4:2:0')`), since ImageMagick keeps 4:4:4 at quality 90 and above.
+- **Not larger than the upload.** When a JPEG upload is stored as JPEG without a pixel change (its orientation is undefined or top-left, and it decodes as sRGB), the processor also takes the uploaded bytes with their metadata removed and stores the smaller of the two. The removal walks the markers before the start of scan and drops APP1–APP13, APP15 and COM segments; SOI, JFIF (APP0), Adobe (APP14), the tables, the frame header and everything from the start of scan up to the first end-of-image marker stay byte for byte. Data appended after that marker, such as the second image of an MPO file or the video of a motion photo, is dropped. Like `stripImage()`, it drops the ICC profile. It is a short private method, because `jpegtran` is not in the Budsies image; when the walk meets data that is not a marker segment, the re-encoded file is stored. An already compressed JPEG is therefore stored at its uploaded size or smaller, and quality is not lost to a second encoding.
+- **PNG** is passed through `pngquant --quality=65-90 --skip-if-larger --strip -` with Symfony Process, which `magento/framework` already requires, and a 20-second timeout. Exit code 0 replaces Imagick's PNG with the quantized one, which keeps the transparency. Exit codes 98 (the result would be larger) and 99 (quality below 65) keep Imagick's PNG. A missing binary, a timeout or any other exit code keeps it too and logs a warning with the exit code, so an install without `pngquant` still accepts PNGs, only larger. The quality range is fixed; only the JPEG quality is a setting.
 
 ### Pending storage and cleanup
 
@@ -108,6 +118,8 @@ A module that keeps the image in permanent storage of its own, such as a product
 - [A link needs no permission of the module that will use the image.] A user with only the tool's permission and changes allowed can store pending files. → They are unusable without the module's preview permissions and are deleted after 180 minutes.
 - [Every install of the module now needs the `imagick` extension, also one that never uploads images.] → The Budsies runtime image has it, and task 1.0 checks the image the production build runs Composer in. A requirement checked by Composer is simpler than an availability check in the tool and the endpoint.
 - [Raising the size setting above the web server's body limit makes larger uploads fail before Magento.] → The field's comment and `docs/AGENTS.md` say to raise both.
+- [A PNG stored as PNG can still be larger than uploaded, when `pngquant` cannot reach its quality or is missing, and the upload was compressed better than Imagick compresses.] → The rule is applied to JPEG, where re-encoding grew every measured file. Imagick's PNG was the same size as the upload or smaller on the measured files, and a palette PNG such as TinyPNG's output quantizes again without loss, so `pngquant` handles it.
+- [`pngquant` runs in its own process, outside the Imagick memory budget, and takes longer on large images.] → It sees the image only after the size and dimension checks; the timeout bounds the time, and a timeout keeps Imagick's PNG.
 - [A pixel cache above 256 MiB, about 2,900 px with a JPEG flatten, goes to ImageMagick's disk cache.] Such an upload is slower and needs up to about 512 MB of temporary disk at the 4,000 px cap. → The pixel cache in RAM stays bounded; staff images are rarely that large.
 
 ## Migration Plan
@@ -115,5 +127,6 @@ A module that keeps the image in permanent storage of its own, such as a product
 1. Make sure the `imagick` PHP extension is installed wherever Composer and Magento run; `composer install` refuses the module without it. Deploy with `setup:upgrade`; the new resource and settings appear. No schema change.
 2. Grant `Magebit_Mcp::tool_media_image_upload_link` to the roles that upload images.
 3. Make sure the web server and load balancer accept bodies up to the maximum image size on `/mcp/upload/image`.
+4. Optionally install `pngquant` on the application servers, so that PNG uploads are quantized; the Budsies image already has it.
 
 Rollback: deploy the previous release. Pending and applied files stay in media.

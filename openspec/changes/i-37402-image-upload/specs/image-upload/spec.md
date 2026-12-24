@@ -54,8 +54,8 @@ The `curl` command SHALL take the local file path from a shell variable the agen
 - **WHEN** an upload is made
 - **THEN** the token does not appear in the request URL
 
-### Requirement: Upload lifetime and limits are Admin settings
-The upload link lifetime (5 to 120 minutes, 30 by default), the maximum image size (1 to 20 MB, 5 by default) and the maximum image dimension (500 to 4,000 px, 3,000 by default) SHALL be store-wide settings in the MCP Server configuration. A value outside a range SHALL count as the nearest limit. A link SHALL keep the expiry it was issued with, and the limits SHALL apply to uploads made after they are changed.
+### Requirement: Upload lifetime, limits and JPEG quality are Admin settings
+The upload link lifetime (5 to 120 minutes, 30 by default), the maximum image size (1 to 20 MB, 5 by default), the maximum image dimension (500 to 4,000 px, 3,000 by default) and the JPEG quality (60 to 95, 82 by default) SHALL be store-wide settings in the MCP Server configuration. A value outside a range SHALL count as the nearest limit. A link SHALL keep the expiry it was issued with, and the limits and the quality SHALL apply to uploads made after they are changed.
 
 #### Scenario: Changed lifetime
 - **WHEN** an admin sets the link lifetime to 60 minutes and staff then ask for a link
@@ -65,8 +65,12 @@ The upload link lifetime (5 to 120 minutes, 30 by default), the maximum image si
 - **WHEN** an admin sets the maximum size to 10 MB and the maximum dimension to 4,000 px
 - **THEN** an 8 MB photo of 3,500 px is accepted, and a 4,500 px image is refused with the 4,000 px limit
 
+#### Scenario: Changed JPEG quality
+- **WHEN** an admin sets the JPEG quality to 90 and a PNG photo without transparency is then uploaded
+- **THEN** the stored JPEG is encoded at quality 90
+
 ### Requirement: Stored images are processed
-The endpoint SHALL store a processed copy of each accepted image: oriented by its EXIF orientation, in sRGB, without metadata, as JPEG at quality 90, or as PNG when the image uses transparency, unless the link requested a format. A processed file over the maximum image size, or with a side over the maximum dimension, SHALL be refused.
+The endpoint SHALL store a processed copy of each accepted image: oriented by its EXIF orientation, in sRGB, without metadata, as JPEG, or as PNG when the image uses transparency, unless the link requested a format. A processed file over the maximum image size, or with a side over the maximum dimension, SHALL be refused.
 
 #### Scenario: Largest transparent image requested as JPEG
 - **WHEN** the maximum dimension is 4,000 px and a transparent 4,000 × 4,000 PNG is uploaded with a link that requested `jpeg`
@@ -95,6 +99,39 @@ The endpoint SHALL store a processed copy of each accepted image: oriented by it
 #### Scenario: Requested format
 - **WHEN** the link requested `png` for an opaque photo
 - **THEN** the stored file is a PNG
+
+### Requirement: Stored JPEGs are compressed
+A JPEG that the endpoint encodes SHALL be progressive, with 4:2:0 chroma subsampling, at the configured JPEG quality.
+
+#### Scenario: Photo re-encoded
+- **WHEN** with the default settings a PNG photo without transparency is uploaded
+- **THEN** the stored file is a progressive JPEG at quality 82 with 4:2:0 subsampling
+
+### Requirement: JPEG uploads are not stored larger
+A JPEG upload stored as JPEG without rotation or colour conversion SHALL NOT be stored larger than it was uploaded: when re-encoding makes it larger, its uploaded image data without metadata SHALL be stored instead.
+
+#### Scenario: Already compressed JPEG
+- **WHEN** an upright sRGB JPEG with EXIF and GPS data, saved at quality 70, is uploaded with the default settings
+- **THEN** the stored JPEG is not larger than the upload, its scan data is unchanged, and it carries none of that metadata
+
+#### Scenario: Data after the image
+- **WHEN** an upright sRGB JPEG with a video appended after its end-of-image marker is uploaded
+- **THEN** the stored JPEG carries no appended data
+
+#### Scenario: Rotated JPEG
+- **WHEN** a JPEG whose EXIF orientation is 90° is uploaded
+- **THEN** the stored JPEG is re-encoded upright, even if it is larger than the upload
+
+### Requirement: Stored PNGs are quantized where possible
+A stored PNG SHALL be quantized with `pngquant` when the server has it and the quantized image reaches its quality range and is smaller. Otherwise the PNG SHALL be stored unquantized, and the upload SHALL still be accepted.
+
+#### Scenario: Transparent PNG quantized
+- **WHEN** a transparent PNG illustration is uploaded on a server with `pngquant`
+- **THEN** the stored PNG is a palette image with its transparency, smaller than Imagick's own PNG of it
+
+#### Scenario: Without pngquant
+- **WHEN** a transparent PNG is uploaded on a server without `pngquant`, or `pngquant` fails
+- **THEN** the upload is accepted and the stored PNG is Imagick's PNG
 
 ### Requirement: Modules use uploads of the calling user
 A module SHALL find a pending upload only by its upload ID together with the Admin user it was issued to, and SHALL learn whether the upload is still younger than the link lifetime. When a module asks for an applied copy, the file SHALL be copied to the applied images folder, never moved or overwritten, and the request SHALL fail when the pending file is gone. A module with permanent storage of its own MAY copy the pending file there instead. Applied copies SHALL NOT be deleted.

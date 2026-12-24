@@ -13,7 +13,7 @@ Unit tests and PHPStan run in a Magento project that has this branch installed a
   - a 200 × 100 frame on a 3,100 × 500 canvas refused by the canvas check before decoding;
   - both previous limits restored after processing, also after a refusal;
   - EXIF orientation applied and metadata stripped (no EXIF, XMP or GPS left);
-  - JPEG at quality 90 for an opaque PNG, PNG for a transparent one, and the requested format, with a transparent image requested as JPEG flattened on white;
+  - JPEG for an opaque PNG, PNG for a transparent one, and the requested format, with a transparent image requested as JPEG flattened on white;
   - the first frame of an animation;
   - a processed result over the maximum size refused.
 - [x] 1.3 Add `Model/Upload/PendingUploads`, `Api/ImageUploadsInterface` and `Model/Upload/ImageUploads` with the preference. Unit tests, with files aged through their modification time:
@@ -36,3 +36,16 @@ Unit tests and PHPStan run in a Magento project that has this branch installed a
 
 - [x] 4.1 Run the module's PHPStan and the new unit tests in the store project; both pass apart from the baseline failures recorded in `i-37395-oauth-changes`.
 - [x] 4.2 In the local store, with the store's consumer installed: in the Admin, check that the Image Uploads group shows at default scope only. Get links and upload with the returned commands from the local shell, with `FILE` set to a JPEG photo with EXIF and GPS data named with spaces, a quote and brackets; a transparent PNG; and an image over 3,000 px. Check the refusal, that a GIF with a 200 × 100 frame on a 3,100 × 500 canvas is refused, `identify -verbose` on the stored files (no metadata, expected format), and that the web server access log holds no token. Set the maximum dimension to 4,000 px; check that a 3,500 px image is accepted, and that a transparent 4,000 × 4,000 PNG uploaded with a `jpeg` link is stored as a JPEG on white, logging Imagick's MEMORY and MAP resource use right after flattening (MEMORY at most 256 MiB, MAP zero) and the process's peak RSS, and note the time taken. Set it back. Check that a connection without changes allowed is refused.
+
+## 5. Compression
+
+- [ ] 5.1 Add **JPEG Quality** (`jpeg_quality`) to the Image Uploads group in `etc/adminhtml/system.xml` with a comment giving the default and the range, its default 82 in `etc/config.xml`, and `UploadConfig::getJpegQuality()` clamped to 60–95. Unit tests: an unset value, a configured value, values below and above the range, and a non-numeric value.
+- [ ] 5.2 In `ImageProcessor`, add the compression of design.md: JPEG at `getJpegQuality()`, progressive, with 4:2:0 set explicitly; the metadata removal of an eligible JPEG upload, keeping the smaller file; and `pngquant` on PNG output with its exit codes, a timeout and a warning log. Take the `pngquant` binary name as a constructor argument defaulting to `pngquant`, so tests can name a missing one. Update the class description. Unit tests with small generated images:
+  - the configured quality, progressive and 2x2 sampling on a JPEG made from an opaque PNG, also at quality 90;
+  - an upright sRGB JPEG saved at quality 70 with EXIF, GPS, XMP and a comment, stored not larger than uploaded, with no metadata left and the bytes from the start of scan to the end-of-image marker equal to the upload's; the same file with bytes appended after the end-of-image marker, stored without them;
+  - a JPEG saved at quality 100 stored re-encoded, since that is smaller;
+  - a JPEG with EXIF orientation 6 stored re-encoded upright;
+  - a transparent PNG with few colours stored as a smaller palette PNG with its transparency;
+  - a missing `pngquant` binary: the upload accepted, Imagick's PNG stored and a warning logged.
+- [ ] 5.3 Describe the compression, the **JPEG Quality** setting and the optional `pngquant` binary in `README.md` next to the upload description and the `imagick` requirement.
+- [ ] 5.4 Run the module's PHPStan and unit tests as in 4.1. In the local store, upload with the tool's links: a 1,500 × 1,500 JPEG and a transparent PNG from the store's media, and an opaque PNG photo. Check with `identify -verbose` that the stored JPEGs carry no metadata, that the JPEG from media is stored no larger than uploaded, that the photo is a progressive JPEG at quality 82 with 2x2 sampling and that the PNG is a palette PNG with transparency. Set the JPEG quality to 90, check the photo again, and set it back. Note the uploaded and stored sizes, and the time of a transparent 4,000 × 4,000 PNG upload with the maximum dimension at 4,000 px.
