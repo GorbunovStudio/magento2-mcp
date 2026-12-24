@@ -24,10 +24,14 @@ class UploadConfig
     private const DEFAULT_MAX_DIMENSION_PX = 3000;
     private const MIN_DIMENSION_PX = 500;
     private const MAX_DIMENSION_PX = 4000;
+    private const DEFAULT_JPEG_QUALITY = 82;
+    private const MIN_JPEG_QUALITY = 60;
+    private const MAX_JPEG_QUALITY = 95;
 
     private const XML_PATH_LINK_LIFETIME = 'magebit_mcp/image_upload/link_lifetime_minutes';
     private const XML_PATH_MAX_SIZE = 'magebit_mcp/image_upload/max_size_mb';
     private const XML_PATH_MAX_DIMENSION = 'magebit_mcp/image_upload/max_dimension_px';
+    private const XML_PATH_JPEG_QUALITY = 'magebit_mcp/image_upload/jpeg_quality';
 
     /**
      * @param ScopeConfigInterface $scopeConfig
@@ -67,6 +71,19 @@ class UploadConfig
             self::DEFAULT_MAX_DIMENSION_PX,
             self::MIN_DIMENSION_PX,
             self::MAX_DIMENSION_PX
+        );
+    }
+
+    /**
+     * @return int
+     */
+    public function getJpegQuality(): int
+    {
+        return $this->read(
+            self::XML_PATH_JPEG_QUALITY,
+            self::DEFAULT_JPEG_QUALITY,
+            self::MIN_JPEG_QUALITY,
+            self::MAX_JPEG_QUALITY
         );
     }
 

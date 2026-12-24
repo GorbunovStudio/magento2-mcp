@@ -8,11 +8,13 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Test\Unit\Model\Upload;
 
+use Magebit\Mcp\Api\LoggerInterface;
 use Magebit\Mcp\Exception\UploadRefusedException;
 use Magebit\Mcp\Model\Upload\ImageProcessor;
 use Magebit\Mcp\Model\Upload\UploadConfig;
 use Imagick;
 use ImagickPixel;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class ImageProcessorTest extends TestCase
@@ -21,17 +23,29 @@ class ImageProcessorTest extends TestCase
 
     private ImageProcessor $processor;
 
+    /** @var string[] */
+    private array $standIns = [];
+
     protected function setUp(): void
     {
         $this->processor = $this->processor();
     }
 
-    private function processor(int $maxDimension = 3000, int $maxBytes = self::MAX_BYTES): ImageProcessor
-    {
-        return new ImageProcessor($this->createConfiguredMock(
-            UploadConfig::class,
-            ['getMaxDimension' => $maxDimension, 'getMaxBytes' => $maxBytes]
-        ));
+    private function processor(
+        int $maxDimension = 3000,
+        int $maxBytes = self::MAX_BYTES,
+        int $jpegQuality = 82,
+        ?LoggerInterface $logger = null,
+        string $pngquantBinary = 'pngquant'
+    ): ImageProcessor {
+        return new ImageProcessor(
+            $this->createConfiguredMock(
+                UploadConfig::class,
+                ['getMaxDimension' => $maxDimension, 'getMaxBytes' => $maxBytes, 'getJpegQuality' => $jpegQuality]
+            ),
+            $logger ?? $this->createStub(LoggerInterface::class),
+            $pngquantBinary
+        );
     }
 
     private function image(int $width, int $height, string $format, bool $transparent = false): string
@@ -205,5 +219,125 @@ class ImageProcessorTest extends TestCase
 
         $this->assertSame($memory, Imagick::getResourceLimit(Imagick::RESOURCETYPE_MEMORY));
         $this->assertSame($map, Imagick::getResourceLimit(Imagick::RESOURCETYPE_MAP));
+    }
+
+    /**
+     * @return array<string, array{0: int}>
+     */
+    public static function qualityProvider(): array
+    {
+        return ['default' => [82], 'quality 90' => [90]];
+    }
+
+    #[DataProvider('qualityProvider')]
+    public function testAJpegIsStoredAtTheConfiguredQualityProgressiveAndSubsampled(int $quality): void
+    {
+        $result = $this->processor(jpegQuality: $quality)->process($this->image(64, 64, 'png'), null);
+
+        $this->assertJpegSettings($result['data'], $quality);
+    }
+
+    public function testAJpegUploadIsReEncodedAtTheConfiguredQualityWithoutMetadata(): void
+    {
+        $upload = new Imagick();
+        $upload->newImage(64, 64, new ImagickPixel('red'));
+        $upload->setImageFormat('jpeg');
+        $upload->setImageCompressionQuality(70);
+        $upload->setImageProperty('exif:GPSLatitude', '1/1');
+        $upload->setImageProperty('exif:Make', 'SECRETCAM');
+        $upload->setImageProperty('comment', 'SECRETCOMMENT');
+        $blob = $upload->getImageBlob();
+
+        $result = $this->processor(jpegQuality: 85)->process($blob, null);
+
+        $this->assertJpegSettings($result['data'], 85);
+        $this->assertStringNotContainsString('SECRETCAM', $result['data']);
+        $this->assertStringNotContainsString('SECRETCOMMENT', $result['data']);
+        $this->assertStringNotContainsString('Exif', $result['data']);
+    }
+
+    public function testATransparentGradientPngIsQuantizedByPngquant(): void
+    {
+        if (trim((string) shell_exec('command -v pngquant')) === '') {
+            $this->markTestSkipped('pngquant is not installed.');
+        }
+        $gradient = new Imagick();
+        $gradient->newPseudoImage(200, 200, 'gradient:red-blue');
+        $gradient->setImageAlphaChannel(Imagick::ALPHACHANNEL_SET);
+        $gradient->evaluateImage(Imagick::EVALUATE_MULTIPLY, 0.5, Imagick::CHANNEL_ALPHA);
+        $gradient->setImageFormat('png32');
+        $blob = $gradient->getImageBlob();
+
+        $result = $this->processor()->process($blob, 'png');
+
+        $stored = new Imagick();
+        $stored->readImageBlob($result['data']);
+        $this->assertSame(Imagick::IMGTYPE_PALETTEMATTE, $stored->getImageType());
+        $this->assertLessThan(strlen($blob), strlen($result['data']));
+    }
+
+    /**
+     * @return array<string, array{0: int}>
+     */
+    public static function ordinaryExitCodeProvider(): array
+    {
+        return ['saving too small' => [98], 'quality not reached' => [99]];
+    }
+
+    #[DataProvider('ordinaryExitCodeProvider')]
+    public function testPngquantDecliningKeepsImagicksPngWithoutALog(int $exitCode): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->never())->method('warning');
+        $blob = $this->image(20, 10, 'png', true);
+
+        $result = $this->processor(
+            logger: $logger,
+            pngquantBinary: $this->standIn($exitCode)
+        )->process($blob, 'png');
+
+        $this->assertSame('png', $result['format']);
+        $this->assertStringStartsWith("\x89PNG", $result['data']);
+    }
+
+    public function testAMissingPngquantKeepsImagicksPngAndLogsAWarning(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('warning');
+
+        $result = $this->processor(
+            logger: $logger,
+            pngquantBinary: '/nonexistent/pngquant'
+        )->process($this->image(20, 10, 'png', true), 'png');
+
+        $this->assertSame('png', $result['format']);
+        $this->assertStringStartsWith("\x89PNG", $result['data']);
+    }
+
+    private function assertJpegSettings(string $data, int $quality): void
+    {
+        $jpeg = new Imagick();
+        $jpeg->readImageBlob($data);
+        $this->assertSame('JPEG', $jpeg->getImageFormat());
+        $this->assertSame($quality, $jpeg->getImageCompressionQuality());
+        // A progressive JPEG has an SOF2 marker; entropy-coded data never holds a bare 0xFF 0xC2.
+        $this->assertStringContainsString("\xFF\xC2", $data);
+        $this->assertSame('2x2,1x1,1x1', $jpeg->getImageProperty('jpeg:sampling-factor'));
+    }
+
+    private function standIn(int $exitCode): string
+    {
+        $path = (string) tempnam(sys_get_temp_dir(), 'pngquant');
+        file_put_contents($path, "#!/bin/sh\ncat > /dev/null\nexit $exitCode\n");
+        chmod($path, 0700);
+        $this->standIns[] = $path;
+
+        return $path;
+    }
+
+    protected function tearDown(): void
+    {
+        array_map('unlink', $this->standIns);
+        $this->standIns = [];
     }
 }

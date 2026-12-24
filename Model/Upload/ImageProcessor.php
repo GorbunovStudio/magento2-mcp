@@ -11,11 +11,18 @@ namespace Magebit\Mcp\Model\Upload;
 use Imagick;
 use ImagickException;
 use ImagickPixel;
+use Magebit\Mcp\Api\LoggerInterface;
 use Magebit\Mcp\Exception\UploadRefusedException;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Symfony\Component\Process\Process;
+use Throwable;
 
 /**
  * Stores a processed copy of an uploaded image: oriented by its EXIF orientation, in sRGB, without metadata, as JPEG
- * at quality 90, or as PNG when it uses transparency, unless a format was requested. Only the first frame is kept.
+ * or as PNG when it uses transparency, unless a format was requested. Only the first frame is kept.
+ *
+ * Every JPEG is re-encoded at the JPEG Quality setting, progressive, with 4:2:0 chroma subsampling. A PNG is quantized
+ * with `pngquant` when the binary is available and its result is smaller; otherwise Imagick's PNG is kept.
  *
  * Decoding is bounded: the dimensions are read before decoding, and Imagick's in-memory pixel cache is limited to
  * 256 MiB while the image is decoded and flattened (larger images use ImageMagick's disk cache).
@@ -23,14 +30,21 @@ use Magebit\Mcp\Exception\UploadRefusedException;
 class ImageProcessor
 {
     private const ACCEPTED_FORMATS = ['JPEG', 'PNG', 'GIF', 'WEBP', 'BMP', 'TIFF'];
-    private const JPEG_QUALITY = 90;
+    private const PNGQUANT_TIMEOUT_SECONDS = 20;
+    private const PNGQUANT_QUALITY_NOT_REACHED = 99;
+    private const PNGQUANT_SAVING_TOO_SMALL = 98;
     private const MEMORY_LIMIT_BYTES = 256 * 1024 * 1024;
 
     /**
      * @param UploadConfig $config
+     * @param LoggerInterface $logger
+     * @param string $pngquantBinary
      */
-    public function __construct(private readonly UploadConfig $config)
-    {
+    public function __construct(
+        private readonly UploadConfig $config,
+        private readonly LoggerInterface $logger,
+        private readonly string $pngquantBinary = 'pngquant'
+    ) {
     }
 
     /**
@@ -65,13 +79,18 @@ class ImageProcessor
                 $image->setImageBackgroundColor(new ImagickPixel('white'));
                 $image = $image->mergeImageLayers(Imagick::LAYERMETHOD_FLATTEN);
                 $image->setImageFormat('jpeg');
-                $image->setImageCompressionQuality(self::JPEG_QUALITY);
+                $image->setImageCompressionQuality($this->config->getJpegQuality());
+                $image->setInterlaceScheme(Imagick::INTERLACE_PLANE);
+                $image->setOption('jpeg:sampling-factor', '4:2:0');
             } else {
                 $image->setImageFormat('png');
             }
             $image->stripImage();
             $this->assertDimension($image->getImageWidth(), $image->getImageHeight(), $maxDimension);
             $data = $image->getImageBlob();
+            if ($outputFormat === 'png') {
+                $data = $this->quantizePng($data);
+            }
         } catch (ImagickException) {
             throw new UploadRefusedException('The file is not a supported image.', 422);
         } finally {
@@ -91,6 +110,50 @@ class ImageProcessor
             'width' => $image->getImageWidth(),
             'height' => $image->getImageHeight(),
         ];
+    }
+
+    /**
+     * Replaces Imagick's PNG with `pngquant`'s result. Exit codes 98 (saving too small) and 99 (quality not reached)
+     * are ordinary outcomes; a missing binary, a timeout or another exit code is logged. Each keeps Imagick's PNG.
+     *
+     * @param string $png
+     * @return string
+     */
+    private function quantizePng(string $png): string
+    {
+        $process = new Process(
+            [$this->pngquantBinary, '--quality=65-90', '--skip-if-larger', '--strip', '-'],
+            null,
+            null,
+            $png,
+            self::PNGQUANT_TIMEOUT_SECONDS
+        );
+        try {
+            $process->run();
+        } catch (ProcessTimedOutException) {
+            $this->logger->warning('pngquant timed out; the PNG is stored without quantization.');
+
+            return $png;
+        } catch (Throwable $e) {
+            $this->logger->warning('pngquant failed to start; the PNG is stored without quantization.', [
+                'exception' => $e->getMessage(),
+            ]);
+
+            return $png;
+        }
+
+        $exitCode = $process->getExitCode();
+        if ($exitCode === 0) {
+            return $process->getOutput();
+        }
+        if ($exitCode !== self::PNGQUANT_SAVING_TOO_SMALL && $exitCode !== self::PNGQUANT_QUALITY_NOT_REACHED) {
+            $this->logger->warning(
+                'pngquant failed; the PNG is stored without quantization.',
+                ['exit_code' => $exitCode]
+            );
+        }
+
+        return $png;
     }
 
     /**

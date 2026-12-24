@@ -57,6 +57,20 @@ class UploadConfigTest extends TestCase
         ];
     }
 
+    /**
+     * @return array<string, array{0: mixed, 1: int}>
+     */
+    public static function jpegQualityProvider(): array
+    {
+        return [
+            'default' => [null, 82],
+            'configured' => ['90', 90],
+            'clamped up' => ['10', 60],
+            'clamped down' => ['100', 95],
+            'not a number' => ['abc', 82],
+        ];
+    }
+
     #[DataProvider('lifetimeProvider')]
     public function testLinkLifetime(mixed $configured, int $expectedSeconds): void
     {
@@ -73,6 +87,12 @@ class UploadConfigTest extends TestCase
     public function testMaxDimension(mixed $configured, int $expected): void
     {
         $this->assertSame($expected, $this->config('max_dimension_px', $configured)->getMaxDimension());
+    }
+
+    #[DataProvider('jpegQualityProvider')]
+    public function testJpegQuality(mixed $configured, int $expected): void
+    {
+        $this->assertSame($expected, $this->config('jpeg_quality', $configured)->getJpegQuality());
     }
 
     private function config(string $field, mixed $configured): UploadConfig
