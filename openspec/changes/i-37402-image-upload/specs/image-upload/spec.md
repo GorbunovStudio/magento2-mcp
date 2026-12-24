@@ -101,37 +101,30 @@ The endpoint SHALL store a processed copy of each accepted image: oriented by it
 - **THEN** the stored file is a PNG
 
 ### Requirement: Stored JPEGs are compressed
-A JPEG that the endpoint encodes SHALL be progressive, with 4:2:0 chroma subsampling, at the configured JPEG quality.
+Every stored JPEG, a JPEG upload included, SHALL be encoded from the processed image: progressive, with 4:2:0 chroma subsampling, at the configured JPEG quality. A stored JPEG MAY be larger than the upload, within the maximum image size.
 
 #### Scenario: Photo re-encoded
 - **WHEN** with the default settings a PNG photo without transparency is uploaded
 - **THEN** the stored file is a progressive JPEG at quality 82 with 4:2:0 subsampling
 
-### Requirement: JPEG uploads are not stored larger
-A JPEG upload stored as JPEG without rotation or colour conversion SHALL NOT be stored larger than it was uploaded: when re-encoding makes it larger, its uploaded image data without metadata SHALL be stored instead.
-
 #### Scenario: Already compressed JPEG
-- **WHEN** an upright sRGB JPEG with EXIF and GPS data, saved at quality 70, is uploaded with the default settings
-- **THEN** the stored JPEG is not larger than the upload, its scan data is unchanged, and it carries none of that metadata
+- **WHEN** with the default settings a JPEG saved at quality 70 with EXIF and GPS data is uploaded
+- **THEN** the stored file is a progressive JPEG at quality 82 with 4:2:0 subsampling and none of that metadata, whatever its size relative to the upload
 
-#### Scenario: Data after the image
-- **WHEN** an upright sRGB JPEG with a video appended after its end-of-image marker is uploaded
-- **THEN** the stored JPEG carries no appended data
-
-#### Scenario: Rotated JPEG
-- **WHEN** a JPEG whose EXIF orientation is 90° is uploaded
-- **THEN** the stored JPEG is re-encoded upright, even if it is larger than the upload
-
-### Requirement: Stored PNGs are quantized where possible
-A stored PNG SHALL be quantized with `pngquant` when the server has it and the quantized image reaches its quality range and is smaller. Otherwise the PNG SHALL be stored unquantized, and the upload SHALL still be accepted.
+### Requirement: Stored PNGs are quantized when pngquant accepts the result
+Before a PNG is stored, it SHALL be passed to `pngquant` with a quality range and `--skip-if-larger` when the server has the binary. When `pngquant` returns a result, that result SHALL be stored. When it reports that the quality range was not reached or that the saving does not justify the quality loss, or when it is missing or fails, the unquantized PNG SHALL be stored and the upload SHALL still be accepted, within the maximum image size.
 
 #### Scenario: Transparent PNG quantized
-- **WHEN** a transparent PNG illustration is uploaded on a server with `pngquant`
-- **THEN** the stored PNG is a palette image with its transparency, smaller than Imagick's own PNG of it
+- **WHEN** a transparent PNG illustration is uploaded on a server with `pngquant`, and `pngquant` returns a quantized result for it
+- **THEN** the stored PNG is that palette image, with its transparency
+
+#### Scenario: pngquant declines
+- **WHEN** `pngquant` exits because the quality range was not reached or the result is not sufficiently smaller
+- **THEN** the upload is accepted, the stored PNG is Imagick's PNG, and no warning is logged
 
 #### Scenario: Without pngquant
 - **WHEN** a transparent PNG is uploaded on a server without `pngquant`, or `pngquant` fails
-- **THEN** the upload is accepted and the stored PNG is Imagick's PNG
+- **THEN** the upload is accepted, the stored PNG is Imagick's PNG, and a warning is logged
 
 ### Requirement: Modules use uploads of the calling user
 A module SHALL find a pending upload only by its upload ID together with the Admin user it was issued to, and SHALL learn whether the upload is still younger than the link lifetime. When a module asks for an applied copy, the file SHALL be copied to the applied images folder, never moved or overwritten, and the request SHALL fail when the pending file is gone. A module with permanent storage of its own MAY copy the pending file there instead. Applied copies SHALL NOT be deleted.
