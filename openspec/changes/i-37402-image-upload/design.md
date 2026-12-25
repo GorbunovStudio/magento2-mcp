@@ -54,7 +54,7 @@ A new group `image_upload`, **Image Uploads**, in the MCP Server section of `etc
 | Upload Link Lifetime (minutes) | `magebit_mcp/image_upload/link_lifetime_minutes` | 30 | 5–120 |
 | Maximum Image Size (MB) | `magebit_mcp/image_upload/max_size_mb` | 5 | 1–20 |
 | Maximum Image Dimension (px) | `magebit_mcp/image_upload/max_dimension_px` | 3,000 | 500–4,000 |
-| JPEG Quality | `magebit_mcp/image_upload/jpeg_quality` | 82 | 60–95 |
+| JPEG Quality | `magebit_mcp/image_upload/jpeg_quality` | 85 | 60–95 |
 
 `Model/Upload/UploadConfig` reads them. Like `ModuleConfig::getChangeLifetimeSeconds()`, it takes a non-numeric value as the default and a value outside the range as the nearest limit. It is a class of its own, so `ModuleConfig` stays untouched. The lifetime takes effect for links issued afterwards, and the limits and the quality for uploads made afterwards. The quality range keeps out values that show visible artefacts (below 60) or only add bytes (above 95). The size field's comment says that the web server must accept bodies of that size on `/mcp/upload/image`.
 

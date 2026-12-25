@@ -254,7 +254,7 @@ Configuration lives under **Stores → Configuration → Magebit → MCP Server*
 | **Image Uploads → Upload Link Lifetime (minutes)** | `30` | How long a link accepts its upload, and how long the upload can then be used in a preview. Clamped to 5–120. |
 | **Image Uploads → Maximum Image Size (MB)** | `5` | Largest accepted upload and stored image, clamped to 1–20. Your web server's limit for `/mcp/upload/image` (nginx `client_max_body_size`, Apache `LimitRequestBody`) must be at least as high. |
 | **Image Uploads → Maximum Image Dimension (px)** | `3000` | Longest side an image may have, clamped to 500–4000. |
-| **Image Uploads → JPEG Quality** | `82` | Quality of stored JPEG images, clamped to 60–95. |
+| **Image Uploads → JPEG Quality** | `85` | Quality of stored JPEG images, clamped to 60–95. |
 | **Security → Allowed Origins** | localhost + Claude, ChatGPT, Gemini, Copilot, Grok and Perplexity | One origin per line. Trailing `*` is allowed. Tighten for production. |
 | **Audit Log → Retention (days)** | `90` | Older rows are purged by the `magebit_mcp_audit_purge` cron. `0` disables purging. |
 | **Rate Limiting → Enabled** | No | Caps `tools/call` requests per (admin, tool) per minute. Recommended for production. |

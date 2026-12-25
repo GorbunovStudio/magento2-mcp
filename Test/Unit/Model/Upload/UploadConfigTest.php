@@ -63,11 +63,11 @@ class UploadConfigTest extends TestCase
     public static function jpegQualityProvider(): array
     {
         return [
-            'default' => [null, 82],
+            'default' => [null, 85],
             'configured' => ['90', 90],
             'clamped up' => ['10', 60],
             'clamped down' => ['100', 95],
-            'not a number' => ['abc', 82],
+            'not a number' => ['abc', 85],
         ];
     }
 

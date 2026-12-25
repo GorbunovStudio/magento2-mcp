@@ -55,7 +55,7 @@ The `curl` command SHALL take the local file path from a shell variable the agen
 - **THEN** the token does not appear in the request URL
 
 ### Requirement: Upload lifetime, limits and JPEG quality are Admin settings
-The upload link lifetime (5 to 120 minutes, 30 by default), the maximum image size (1 to 20 MB, 5 by default), the maximum image dimension (500 to 4,000 px, 3,000 by default) and the JPEG quality (60 to 95, 82 by default) SHALL be store-wide settings in the MCP Server configuration. A value outside a range SHALL count as the nearest limit. A link SHALL keep the expiry it was issued with, and the limits and the quality SHALL apply to uploads made after they are changed.
+The upload link lifetime (5 to 120 minutes, 30 by default), the maximum image size (1 to 20 MB, 5 by default), the maximum image dimension (500 to 4,000 px, 3,000 by default) and the JPEG quality (60 to 95, 85 by default) SHALL be store-wide settings in the MCP Server configuration. A value outside a range SHALL count as the nearest limit. A link SHALL keep the expiry it was issued with, and the limits and the quality SHALL apply to uploads made after they are changed.
 
 #### Scenario: Changed lifetime
 - **WHEN** an admin sets the link lifetime to 60 minutes and staff then ask for a link
@@ -105,11 +105,11 @@ Every stored JPEG, a JPEG upload included, SHALL be encoded from the processed i
 
 #### Scenario: Photo re-encoded
 - **WHEN** with the default settings a PNG photo without transparency is uploaded
-- **THEN** the stored file is a progressive JPEG at quality 82 with 4:2:0 subsampling
+- **THEN** the stored file is a progressive JPEG at quality 85 with 4:2:0 subsampling
 
 #### Scenario: Already compressed JPEG
 - **WHEN** with the default settings a JPEG saved at quality 70 with EXIF and GPS data is uploaded
-- **THEN** the stored file is a progressive JPEG at quality 82 with 4:2:0 subsampling and none of that metadata, whatever its size relative to the upload
+- **THEN** the stored file is a progressive JPEG at quality 85 with 4:2:0 subsampling and none of that metadata, whatever its size relative to the upload
 
 ### Requirement: Stored PNGs are quantized when pngquant accepts the result
 A PNG SHALL be passed to `pngquant` with a quality range and `--skip-if-larger` when the server has the binary, and its result SHALL be stored, unless the image uses transparency and the result has none. In that case, when `pngquant` declines or fails, or when it is missing, the unquantized PNG SHALL be stored and the upload SHALL still be accepted, within the maximum image size.

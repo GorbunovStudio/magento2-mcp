@@ -34,7 +34,7 @@ class ImageProcessorTest extends TestCase
     private function processor(
         int $maxDimension = 3000,
         int $maxBytes = self::MAX_BYTES,
-        int $jpegQuality = 82,
+        int $jpegQuality = 85,
         ?LoggerInterface $logger = null,
         string $pngquantBinary = 'pngquant'
     ): ImageProcessor {
@@ -226,7 +226,7 @@ class ImageProcessorTest extends TestCase
      */
     public static function qualityProvider(): array
     {
-        return ['default' => [82], 'quality 90' => [90]];
+        return ['default' => [85], 'quality 90' => [90]];
     }
 
     #[DataProvider('qualityProvider')]

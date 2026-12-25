@@ -14,7 +14,7 @@
                 <link_lifetime_minutes>30</link_lifetime_minutes>
                 <max_size_mb>5</max_size_mb>
                 <max_dimension_px>3000</max_dimension_px>
-                <jpeg_quality>82</jpeg_quality>
+                <jpeg_quality>85</jpeg_quality>
             </image_upload>
             <server_info>
                 <description>MCP Server for this Magento store. Exposes catalog, sales, customer, CMS, marketing, and reporting operations as tools.</description>
