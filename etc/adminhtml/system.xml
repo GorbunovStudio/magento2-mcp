@@ -52,6 +52,39 @@
                     Default <code>15</code>. Clamped to 1–60. Changing it affects only previews made afterwards.]]></comment>
                 </field>
             </group>
+            <group id="image_upload" translate="label comment" type="text" sortOrder="18"
+                   showInDefault="1" showInWebsite="0" showInStore="0">
+                <label>Image Uploads</label>
+                <comment><![CDATA[Limits for images uploaded with the links from
+                <code>media.image.upload_link</code>.]]></comment>
+                <field id="link_lifetime_minutes" translate="label comment" type="text" sortOrder="10"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Upload Link Lifetime (minutes)</label>
+                    <comment><![CDATA[How long a link accepts its upload, and how long the upload can then be used in
+                    a preview. Default <code>30</code>. Clamped to 5–120. Changing it affects only links issued
+                    afterwards.]]></comment>
+                </field>
+                <field id="max_size_mb" translate="label comment" type="text" sortOrder="20"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Maximum Image Size (MB)</label>
+                    <comment><![CDATA[Largest accepted upload and largest stored image. Default <code>5</code>.
+                    Clamped to 1–20. <strong>Your web server has its own limit</strong>: raise nginx
+                    <code>client_max_body_size</code> / Apache <code>LimitRequestBody</code> for
+                    <code>/mcp/upload/image</code> to match, or larger uploads are rejected before Magento sees
+                    them.]]></comment>
+                </field>
+                <field id="max_dimension_px" translate="label comment" type="text" sortOrder="30"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Maximum Image Dimension (px)</label>
+                    <comment><![CDATA[Longest side an image may have. Default <code>3000</code>. Clamped to
+                    500–10000, so that processing stays within a bounded working set.]]></comment>
+                </field>
+                <field id="jpeg_quality" translate="label comment" type="text" sortOrder="40"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>JPEG Quality</label>
+                    <comment><![CDATA[Quality of stored JPEG images. Default <code>85</code>. Clamped to 60–95.]]></comment>
+                </field>
+            </group>
             <group id="server_info" translate="label" type="text" sortOrder="15"
                    showInDefault="1" showInWebsite="0" showInStore="0">
                 <label>Server Info</label>

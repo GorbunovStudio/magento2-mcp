@@ -62,6 +62,8 @@ bin/magento config:show magebit_mcp/general/allow_writes
 
 Each prints the value you set. `config:show` reading back a value you never wrote is normal — it reports the *effective* value, merged with the module's own defaults.
 
+Image uploads (`media.image.upload_link`) need the `imagick` PHP extension, and the web server must accept request bodies up to **Maximum Image Size** (`magebit_mcp/image_upload/max_size_mb`, 5 MB by default) on `/mcp/upload/image`: raise nginx `client_max_body_size` / Apache `LimitRequestBody` together with that setting.
+
 Leave `magebit_mcp/security/allowed_origins` alone unless you have been asked to change it. The shipped list covers loopback plus the major AI clients; it is a multi-line value, so a human should edit it in *Stores → Configuration → Magebit → MCP Server → Security*.
 
 ## Stage 3 — Confirm the tool surface is sound
