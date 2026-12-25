@@ -112,11 +112,15 @@ Every stored JPEG, a JPEG upload included, SHALL be encoded from the processed i
 - **THEN** the stored file is a progressive JPEG at quality 82 with 4:2:0 subsampling and none of that metadata, whatever its size relative to the upload
 
 ### Requirement: Stored PNGs are quantized when pngquant accepts the result
-Before a PNG is stored, it SHALL be passed to `pngquant` with a quality range and `--skip-if-larger` when the server has the binary. When `pngquant` returns a result, that result SHALL be stored. When it reports that the quality range was not reached or that the saving does not justify the quality loss, or when it is missing or fails, the unquantized PNG SHALL be stored and the upload SHALL still be accepted, within the maximum image size.
+A PNG SHALL be passed to `pngquant` with a quality range and `--skip-if-larger` when the server has the binary, and its result SHALL be stored, unless the image uses transparency and the result has none. In that case, when `pngquant` declines or fails, or when it is missing, the unquantized PNG SHALL be stored and the upload SHALL still be accepted, within the maximum image size.
 
 #### Scenario: Transparent PNG quantized
-- **WHEN** a transparent PNG illustration is uploaded on a server with `pngquant`, and `pngquant` returns a quantized result for it
+- **WHEN** a transparent PNG illustration is uploaded on a server with `pngquant`, and `pngquant` returns a quantized result that keeps transparency
 - **THEN** the stored PNG is that palette image, with its transparency
+
+#### Scenario: Quantization loses all transparency
+- **WHEN** an opaque illustration with a small translucent area is uploaded, without a requested format or with a link that requested `png`, and `pngquant` returns a fully opaque result
+- **THEN** the upload is accepted, the stored PNG is Imagick's PNG with the translucent area, and no warning is logged
 
 #### Scenario: pngquant declines
 - **WHEN** `pngquant` exits because the quality range was not reached or the result is not sufficiently smaller
