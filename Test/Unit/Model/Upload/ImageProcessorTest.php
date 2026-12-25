@@ -243,6 +243,7 @@ class ImageProcessorTest extends TestCase
         $upload = new Imagick();
         $upload->readImageBlob($blob);
         $this->assertSame('SECRETCAM', $upload->getImageProperty('exif:Make'));
+        $this->assertSame(70, $upload->getImageCompressionQuality());
         $this->assertNotEmpty($upload->getImageProperty('exif:GPSLatitudeRef'));
 
         $result = $this->processor(jpegQuality: 85)->process($blob, null);
@@ -314,7 +315,11 @@ class ImageProcessorTest extends TestCase
 
     private function jpegWithExifAndGps(): string
     {
-        $jpeg = $this->image(64, 64, 'jpeg');
+        $source = new Imagick();
+        $source->newImage(64, 64, new ImagickPixel('red'));
+        $source->setImageFormat('jpeg');
+        $source->setImageCompressionQuality(70);
+        $jpeg = $source->getImageBlob();
         $make = "SECRETCAM\0";
         // IFD0 at 8 holds the make (string at 38) and a pointer to the GPS IFD at 48, which holds GPSLatitudeRef.
         $ifd0 = pack('v', 2)
