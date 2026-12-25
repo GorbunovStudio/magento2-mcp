@@ -239,21 +239,92 @@ class ImageProcessorTest extends TestCase
 
     public function testAJpegUploadIsReEncodedAtTheConfiguredQualityWithoutMetadata(): void
     {
+        $blob = $this->jpegWithExifAndGps();
         $upload = new Imagick();
-        $upload->newImage(64, 64, new ImagickPixel('red'));
-        $upload->setImageFormat('jpeg');
-        $upload->setImageCompressionQuality(70);
-        $upload->setImageProperty('exif:GPSLatitude', '1/1');
-        $upload->setImageProperty('exif:Make', 'SECRETCAM');
-        $upload->setImageProperty('comment', 'SECRETCOMMENT');
-        $blob = $upload->getImageBlob();
+        $upload->readImageBlob($blob);
+        $this->assertSame('SECRETCAM', $upload->getImageProperty('exif:Make'));
+        $this->assertNotEmpty($upload->getImageProperty('exif:GPSLatitudeRef'));
 
         $result = $this->processor(jpegQuality: 85)->process($blob, null);
 
         $this->assertJpegSettings($result['data'], 85);
         $this->assertStringNotContainsString('SECRETCAM', $result['data']);
-        $this->assertStringNotContainsString('SECRETCOMMENT', $result['data']);
         $this->assertStringNotContainsString('Exif', $result['data']);
+        $stored = new Imagick();
+        $stored->readImageBlob($result['data']);
+        $this->assertSame([], $stored->getImageProfiles('*', false));
+        $this->assertSame([], $stored->getImageProperties('exif:*'));
+    }
+
+    public function testACmykJpegIsStoredSubsampledAtQuality90(): void
+    {
+        $upload = new Imagick();
+        $upload->newPseudoImage(64, 64, 'radial-gradient:red-blue');
+        $upload->transformImageColorspace(Imagick::COLORSPACE_CMYK);
+        $upload->setImageFormat('jpeg');
+        $upload->setImageCompressionQuality(95);
+
+        $result = $this->processor(jpegQuality: 90)->process($upload->getImageBlob(), null);
+
+        $this->assertJpegSettings($result['data'], 90);
+    }
+
+    /**
+     * A transparent output for a transparent image and an opaque output for an opaque image are stored; an opaque
+     * output for a transparent image is not.
+     *
+     * @return array<string, array{0: bool, 1: bool, 2: ?string, 3: bool}>
+     */
+    public static function quantizedTransparencyProvider(): array
+    {
+        return [
+            'opaque result, transparent image, automatic format' => [true, false, null, false],
+            'opaque result, transparent image, png requested' => [true, false, 'png', false],
+            'transparent result, transparent image' => [true, true, null, true],
+            'opaque result, opaque image, png requested' => [false, false, 'png', true],
+        ];
+    }
+
+    #[DataProvider('quantizedTransparencyProvider')]
+    public function testQuantizedPngIsStoredUnlessItLosesAllTransparency(
+        bool $transparentImage,
+        bool $transparentResult,
+        ?string $format,
+        bool $resultStored
+    ): void {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->never())->method('warning');
+        $quantized = $this->image(20, 10, 'png', $transparentResult);
+        $standIn = $this->standIn(0, $quantized);
+
+        $result = $this->processor(logger: $logger, pngquantBinary: $standIn)
+            ->process($this->image(20, 10, 'png', $transparentImage), $format);
+
+        $this->assertSame('png', $result['format']);
+        if ($resultStored) {
+            $this->assertSame($quantized, $result['data']);
+        } else {
+            $this->assertNotSame($quantized, $result['data']);
+            $stored = new Imagick();
+            $stored->readImageBlob($result['data']);
+            $this->assertTrue($stored->getImageAlphaChannel());
+            $this->assertLessThan(Imagick::getQuantum(), $stored->getImageChannelRange(Imagick::CHANNEL_ALPHA)['minima']);
+        }
+    }
+
+    private function jpegWithExifAndGps(): string
+    {
+        $jpeg = $this->image(64, 64, 'jpeg');
+        $make = "SECRETCAM\0";
+        // IFD0 at 8 holds the make (string at 38) and a pointer to the GPS IFD at 48, which holds GPSLatitudeRef.
+        $ifd0 = pack('v', 2)
+            . pack('vvVV', 0x010F, 2, strlen($make), 38)
+            . pack('vvVV', 0x8825, 4, 1, 48)
+            . pack('V', 0);
+        $gps = pack('v', 1) . pack('vvV', 0x0001, 2, 2) . "N\0\0\0" . pack('V', 0);
+        $exif = "Exif\0\0" . 'II' . pack('v', 42) . pack('V', 8) . $ifd0 . $make . $gps;
+
+        return substr($jpeg, 0, 2) . "\xFF\xE1" . pack('n', strlen($exif) + 2) . $exif . substr($jpeg, 2);
     }
 
     public function testATransparentGradientPngIsQuantizedByPngquant(): void
@@ -325,10 +396,17 @@ class ImageProcessorTest extends TestCase
         $this->assertSame('2x2,1x1,1x1', $jpeg->getImageProperty('jpeg:sampling-factor'));
     }
 
-    private function standIn(int $exitCode): string
+    private function standIn(int $exitCode, ?string $output = null): string
     {
         $path = (string) tempnam(sys_get_temp_dir(), 'pngquant');
-        file_put_contents($path, "#!/bin/sh\ncat > /dev/null\nexit $exitCode\n");
+        $outputFile = '';
+        if ($output !== null) {
+            $outputFile = $path . '.out';
+            file_put_contents($outputFile, $output);
+            $this->standIns[] = $outputFile;
+            $outputFile = 'cat ' . escapeshellarg($outputFile) . "\n";
+        }
+        file_put_contents($path, "#!/bin/sh\ncat > /dev/null\n{$outputFile}exit $exitCode\n");
         chmod($path, 0700);
         $this->standIns[] = $path;
 

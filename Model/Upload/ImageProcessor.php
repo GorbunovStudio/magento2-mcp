@@ -73,23 +73,28 @@ class ImageProcessor
             $image->autoOrient();
             $image->transformImageColorspace(Imagick::COLORSPACE_SRGB);
             $image->stripImage();
+            // A CMYK source leaves jpeg:colorspace behind; ImageMagick then ignores the 4:2:0 option at quality 90+.
+            $image->deleteImageProperty('jpeg:colorspace');
 
+            $usesTransparency = false;
             $outputFormat = $requestedFormat ?? ($this->hasTransparency($image) ? 'png' : 'jpg');
             if ($outputFormat === 'jpg') {
                 $image->setImageBackgroundColor(new ImagickPixel('white'));
                 $image = $image->mergeImageLayers(Imagick::LAYERMETHOD_FLATTEN);
+                $image->deleteImageProperty('jpeg:colorspace');
                 $image->setImageFormat('jpeg');
                 $image->setImageCompressionQuality($this->config->getJpegQuality());
                 $image->setInterlaceScheme(Imagick::INTERLACE_PLANE);
                 $image->setOption('jpeg:sampling-factor', '4:2:0');
             } else {
+                $usesTransparency = $this->hasTransparency($image);
                 $image->setImageFormat('png');
             }
             $image->stripImage();
             $this->assertDimension($image->getImageWidth(), $image->getImageHeight(), $maxDimension);
             $data = $image->getImageBlob();
             if ($outputFormat === 'png') {
-                $data = $this->quantizePng($data);
+                $data = $this->quantizePng($data, $usesTransparency);
             }
         } catch (ImagickException) {
             throw new UploadRefusedException('The file is not a supported image.', 422);
@@ -114,21 +119,23 @@ class ImageProcessor
 
     /**
      * Replaces Imagick's PNG with `pngquant`'s result. Exit codes 98 (saving too small) and 99 (quality not reached)
-     * are ordinary outcomes; a missing binary, a timeout or another exit code is logged. Each keeps Imagick's PNG.
+     * are ordinary outcomes; a missing binary, a timeout or another exit code is logged. Each keeps Imagick's PNG,
+     * as does a result that has lost all the transparency of an image that uses it.
      *
      * @param string $png
+     * @param bool $usesTransparency
      * @return string
      */
-    private function quantizePng(string $png): string
+    private function quantizePng(string $png, bool $usesTransparency): string
     {
-        $process = new Process(
-            [$this->pngquantBinary, '--quality=65-90', '--skip-if-larger', '--strip', '-'],
-            null,
-            null,
-            $png,
-            self::PNGQUANT_TIMEOUT_SECONDS
-        );
         try {
+            $process = new Process(
+                [$this->pngquantBinary, '--quality=65-90', '--skip-if-larger', '--strip', '-'],
+                null,
+                null,
+                $png,
+                self::PNGQUANT_TIMEOUT_SECONDS
+            );
             $process->run();
         } catch (ProcessTimedOutException) {
             $this->logger->warning('pngquant timed out; the PNG is stored without quantization.');
@@ -144,7 +151,12 @@ class ImageProcessor
 
         $exitCode = $process->getExitCode();
         if ($exitCode === 0) {
-            return $process->getOutput();
+            $quantized = $process->getOutput();
+            try {
+                return $usesTransparency && !$this->blobHasTransparency($quantized) ? $png : $quantized;
+            } catch (ImagickException) {
+                return $png;
+            }
         }
         if ($exitCode !== self::PNGQUANT_SAVING_TOO_SMALL && $exitCode !== self::PNGQUANT_QUALITY_NOT_REACHED) {
             $this->logger->warning(
@@ -206,6 +218,19 @@ class ImageProcessor
                 422
             );
         }
+    }
+
+    /**
+     * @param string $png
+     * @return bool
+     * @throws ImagickException
+     */
+    private function blobHasTransparency(string $png): bool
+    {
+        $image = new Imagick();
+        $image->readImageBlob($png);
+
+        return $this->hasTransparency($image);
     }
 
     /**
