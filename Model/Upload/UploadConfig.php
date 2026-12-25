@@ -23,7 +23,7 @@ class UploadConfig
     private const MAX_SIZE_MB = 20;
     private const DEFAULT_MAX_DIMENSION_PX = 3000;
     private const MIN_DIMENSION_PX = 500;
-    private const MAX_DIMENSION_PX = 4000;
+    private const MAX_DIMENSION_PX = 10000;
     private const DEFAULT_JPEG_QUALITY = 85;
     private const MIN_JPEG_QUALITY = 60;
     private const MAX_JPEG_QUALITY = 95;

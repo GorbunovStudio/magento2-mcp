@@ -77,7 +77,7 @@
                        showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Maximum Image Dimension (px)</label>
                     <comment><![CDATA[Longest side an image may have. Default <code>3000</code>. Clamped to
-                    500–4000, so that processing stays within a bounded working set.]]></comment>
+                    500–10000, so that processing stays within a bounded working set.]]></comment>
                 </field>
                 <field id="jpeg_quality" translate="label comment" type="text" sortOrder="40"
                        showInDefault="1" showInWebsite="0" showInStore="0">

@@ -5,7 +5,7 @@ Unit tests and PHPStan run in a Magento project that has this branch installed a
 ## 1. Settings, token, processing and storage
 
 - [ ] 1.0 Add `"ext-imagick": "*"` to `require` in `composer.json`. In the store, check that `composer update magebitcom/magento2-mcp-module` and `composer install` pass in the app container and in the image where the production build runs Composer.
-- [x] 1.1 Add the **Image Uploads** group with its three fields to `etc/adminhtml/system.xml`, their defaults to `etc/config.xml`, and `Model/Upload/UploadConfig` as design.md describes. Unit tests: each getter for an unset value, a configured value, values below and above the range (the dimension clamped to 500 and 4,000), and a non-numeric value.
+- [x] 1.1 Add the **Image Uploads** group with its three fields to `etc/adminhtml/system.xml`, their defaults to `etc/config.xml`, and `Model/Upload/UploadConfig` as design.md describes. Unit tests: each getter for an unset value, a configured value, values below and above the range (the dimension clamped to 500 and 10,000), and a non-numeric value.
 - [x] 1.2 Add `Model/Upload/UploadToken` and `Model/Upload/ImageProcessor`, reading the limits from `UploadConfig`, with the frame-area check and the Imagick resource limits of design.md. Unit tests with small generated images:
   - token signature, expiry and tampering;
   - a refusal over the maximum dimension read before decoding, for the default and a configured limit, and a frame over it in an animation;

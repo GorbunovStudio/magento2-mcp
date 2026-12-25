@@ -52,7 +52,7 @@ class UploadConfigTest extends TestCase
             'default' => [null, 3000],
             'configured' => ['3500', 3500],
             'clamped up' => ['100', 500],
-            'clamped down' => ['9000', 4000],
+            'clamped down' => ['20000', 10000],
             'not a number' => ['abc', 3000],
         ];
     }

@@ -55,7 +55,7 @@ The `curl` command SHALL take the local file path from a shell variable the agen
 - **THEN** the token does not appear in the request URL
 
 ### Requirement: Upload lifetime, limits and JPEG quality are Admin settings
-The upload link lifetime (5 to 120 minutes, 30 by default), the maximum image size (1 to 20 MB, 5 by default), the maximum image dimension (500 to 4,000 px, 3,000 by default) and the JPEG quality (60 to 95, 85 by default) SHALL be store-wide settings in the MCP Server configuration. A value outside a range SHALL count as the nearest limit. A link SHALL keep the expiry it was issued with, and the limits and the quality SHALL apply to uploads made after they are changed.
+The upload link lifetime (5 to 120 minutes, 30 by default), the maximum image size (1 to 20 MB, 5 by default), the maximum image dimension (500 to 10,000 px, 3,000 by default) and the JPEG quality (60 to 95, 85 by default) SHALL be store-wide settings in the MCP Server configuration. A value outside a range SHALL count as the nearest limit. A link SHALL keep the expiry it was issued with, and the limits and the quality SHALL apply to uploads made after they are changed.
 
 #### Scenario: Changed lifetime
 - **WHEN** an admin sets the link lifetime to 60 minutes and staff then ask for a link
