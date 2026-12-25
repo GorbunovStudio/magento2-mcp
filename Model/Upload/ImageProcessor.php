@@ -13,7 +13,6 @@ use ImagickException;
 use ImagickPixel;
 use Magebit\Mcp\Api\LoggerInterface;
 use Magebit\Mcp\Exception\UploadRefusedException;
-use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 use Throwable;
 
@@ -73,21 +72,19 @@ class ImageProcessor
             $image->autoOrient();
             $image->transformImageColorspace(Imagick::COLORSPACE_SRGB);
             $image->stripImage();
-            // A CMYK source leaves jpeg:colorspace behind; ImageMagick then ignores the 4:2:0 option at quality 90+.
-            $image->deleteImageProperty('jpeg:colorspace');
 
-            $usesTransparency = false;
-            $outputFormat = $requestedFormat ?? ($this->hasTransparency($image) ? 'png' : 'jpg');
+            $usesTransparency = $requestedFormat !== 'jpg' && $this->hasTransparency($image);
+            $outputFormat = $requestedFormat ?? ($usesTransparency ? 'png' : 'jpg');
             if ($outputFormat === 'jpg') {
                 $image->setImageBackgroundColor(new ImagickPixel('white'));
                 $image = $image->mergeImageLayers(Imagick::LAYERMETHOD_FLATTEN);
+                // A CMYK source leaves jpeg:colorspace behind; ImageMagick then ignores the 4:2:0 option at quality 90+.
                 $image->deleteImageProperty('jpeg:colorspace');
                 $image->setImageFormat('jpeg');
                 $image->setImageCompressionQuality($this->config->getJpegQuality());
                 $image->setInterlaceScheme(Imagick::INTERLACE_PLANE);
                 $image->setOption('jpeg:sampling-factor', '4:2:0');
             } else {
-                $usesTransparency = $this->hasTransparency($image);
                 $image->setImageFormat('png');
             }
             $image->stripImage();
@@ -137,12 +134,8 @@ class ImageProcessor
                 self::PNGQUANT_TIMEOUT_SECONDS
             );
             $process->run();
-        } catch (ProcessTimedOutException) {
-            $this->logger->warning('pngquant timed out; the PNG is stored without quantization.');
-
-            return $png;
         } catch (Throwable $e) {
-            $this->logger->warning('pngquant failed to start; the PNG is stored without quantization.', [
+            $this->logger->warning('pngquant failed; the PNG is stored without quantization.', [
                 'exception' => $e->getMessage(),
             ]);
 
@@ -152,11 +145,7 @@ class ImageProcessor
         $exitCode = $process->getExitCode();
         if ($exitCode === 0) {
             $quantized = $process->getOutput();
-            try {
-                return $usesTransparency && !$this->blobHasTransparency($quantized) ? $png : $quantized;
-            } catch (ImagickException) {
-                return $png;
-            }
+            return $usesTransparency && !$this->blobHasTransparency($quantized) ? $png : $quantized;
         }
         if ($exitCode !== self::PNGQUANT_SAVING_TOO_SMALL && $exitCode !== self::PNGQUANT_QUALITY_NOT_REACHED) {
             $this->logger->warning(
