@@ -103,13 +103,13 @@ class SchemaParityTest extends TestCase
                 'scope_code' => [
                     'type' => 'string',
                     'minLength' => 1,
-                    'description' => 'Website / store code when `scope` is `websites` or `stores`.',
+                    'description' => 'Website / store code. Needs `scope` = `websites` or `stores`.',
                 ],
                 'detail' => [
                     'type' => 'string',
                     'enum' => ['summary', 'full'],
                     'description' => '`summary` (default) gives path, scope, scope code and value; `full` adds the '
-                        . 'field label and option labels.',
+                        . 'field label and `option_labels` (value => label).',
                 ],
                 'offset' => [
                     'type' => 'integer',

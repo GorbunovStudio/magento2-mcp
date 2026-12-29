@@ -22,7 +22,8 @@ What blocks standard MCP clients, and what the store needs beyond that, is descr
 - Client ID Metadata Documents, Dynamic Client Registration and protocol revisions after `2025-06-18`.
 - Any change to the per-call request log, rate limiting or the bearer pipeline.
 - Removing the shared-connector mode or Admin-issued tokens. Shared mode gets a setting; refusing Admin-issued tokens for other users stays in the consuming store.
-- Moving the other `system.*` tools to the shared result limits. The consuming store turns them off.
+- Moving the other `system.*` tools to the shared result limits or to compact JSON. The consuming store turns them off.
+- Hiding prompts by the caller's permissions or the connection's tool grant. A prompt is hidden only when its tools are turned off or not registered.
 - A command-line option for public clients. Admins create them in the Admin.
 
 ## Decisions
@@ -101,6 +102,27 @@ The reading lives in a service, `Model/Config/ConfigReader`, and `ConfigGet` is 
 - **Scopes.** Without `scope_code`, `websites` and `stores` read every website or store view through the existing `WebsiteStoreResolver` or `StoreManagerInterface`, without the admin website and store.
 - **Levels.** `detail` and `offset` follow the shared result limits; at `full` an entry adds the field label and, for a field with options, the labels from `Field::getOptions()` of the comma-separated selected values. The result becomes `{"entries": [...], "truncated": bool}`, with a hint when truncated.
 
+- **Scope code needs a scope.** `ConfigReader::scopesFor()` throws "`scope_code` needs `scope` = `websites` or `stores`." when the scope is `default` and a scope code is given. The check sits in the service, so the store's named settings reads built on it refuse the same request. `ConfigGet` already passes an empty `scope_code` as null, so an empty string is not refused.
+- **Option labels keyed by value.** `labels()` returns `option_labels` as a map from each selected value that has an option to its label, and leaves out values without an option, instead of a list that shifts every later label. The map is encoded as a JSON object even when its only key is `0` (for example `(object)` on the map), so a Yes/No field set to `0` does not become a list. `labels()` also accepts an `int` or `float` value by casting it to a string before the lookup, so a select value set as a number in `config.php` keeps its label; a boolean is not a select value and stays without labels.
+
+### Compact JSON in the served module tools
+
+`WhoAmI`, `StoreList` and `ConfigGet` drop `JSON_PRETTY_PRINT` from their `json_encode()` flags and keep the others. Indentation roughly doubles what a client reads, and new tools copy these three. The other `system.*` tools stay as upstream: the consuming store turns them off, and changing them would only add rebase conflicts.
+
+### `system.store.list` description
+
+`StoreList::getDescription()` replaces the `sales_order_list` example, a tool the module does not ship, with: use the website codes in `website_code` and the website or store view codes in `scope_code` of other tools. Admin scope stays excluded and `website_id` stays the narrowing argument.
+
+### Prompts only with their tools, and a neutral default description
+
+- **Declared tools.** A new optional interface `Magebit\Mcp\Api\ToolDependentPromptInterface` declares `getRequiredTools(): list<string>`, the canonical names the prompt body asks the client to call. Adding a method to `PromptInterface` instead would break every satellite and Admin prompt; an optional interface leaves them as they are. The four `Prompt/System` prompts implement it: `system.health_check` needs `system.cache.list`, `system.index.list` and `system.notification.list`; `system.refresh_after_edit` needs `system.cache.flush`, `system.index.list` and `system.index.reindex`; `system.list_stores` needs `system.store.list`; `system.find_setting` needs `system.config.get`.
+- **Check.** `PromptsListHandler` skips, and `PromptsGetHandler` answers with its existing `PROMPT_NOT_FOUND` "Prompt "%s" is not registered." response, a prompt for which any declared tool is missing from `ToolRegistryInterface::has()` or reported by `DisabledTools::isDisabled()`. Answering like an unregistered prompt keeps the existing rule that probing tells a client nothing about turned-off tools. The check sits in one small shared helper next to the registry (for example `Model/Prompt/PromptToolsCheck::isServed(PromptInterface)`) used by both handlers. It does not check the caller's permissions or the connection's tool grant; those are call-time refusals of the tools, as for any prompt, and the existing write filter still applies to write prompts.
+- **Default description and instructions.** `etc/config.xml` changes the default `description` to "MCP server for this Magento store." and drops the product-by-SKU example from the default `instructions`, keeping the general advice and the write rule. A store describes its own tools by setting both fields, as the system.xml comment already suggests. The README line saying that a prompt body goes on naming a turned-off tool is replaced by the new rule.
+
+### Mass revoke reports failures
+
+`MassRevoke` counts a revoke that throws as failed instead of ignoring it, logs it through the module's `Magebit\Mcp\Api\LoggerInterface` with the token ID and the exception message, and adds one warning when any failed: "%1 connection(s) could not be revoked. Try again, and check the MCP log if it keeps failing." The success count stays the revoked rows only. The single `Revoke` already reports its own failure.
+
 ### Shared result limits next to `Pagination`
 
 `Pagination` gains an option to also declare `count_only`. A small `Model/Tool/Result` helper parses `page`, `page_size` and `count_only` with the defaults (1 and 50) and builds the `page`, `page_size` and `total_count` fields; a second one cuts a text value to the level's cap with `length` and `next_offset` and serves `offset`. `ConfigGet` uses the text helper and the 200-entry cap. Existing tools are not migrated.
@@ -119,11 +141,13 @@ The reading lives in a service, `Model/Config/ConfigReader`, and `ConfigGet` is 
 - [The `magebit:mcp:oauth:client:create` command still creates only clients with a secret.] Admins create public clients in the Admin; a client with a secret keeps working for clients that send one.
 - [The consent note mentions a preview that the base write tools do not have.] The base write tools stay turned off in the consuming store; the wording is accepted for this fork.
 - [`composer.json` declares a fixed version.] It must be updated when the fork is rebased on a newer upstream release.
-- [The fork now changes more upstream files: the token grid controllers, its collection and listing, `ConnectionOwnerGuard`, the menu, `WhoAmI`, `ConfigGet` and `Pagination`.] Each change stays inside the class that owns the behaviour; the rebase cost is the price of not patching them from the store module.
+- [The fork now changes more upstream files: the token grid controllers, its collection and listing, `ConnectionOwnerGuard`, the menu, `WhoAmI`, `StoreList`, `ConfigGet`, `Pagination`, the prompt handlers and the four system prompts.] Each change stays inside the class that owns the behaviour; the rebase cost is the price of not patching them from the store module.
 - [`system.config.get` returns a list of entries instead of one object.] Clients read the tool's schema and description on each connection; no stored client depends on the old shape.
 - [A user without the MCP Connections permission still sees the Delete mass action.] Using it leads to Magento's access-denied response; hiding it needs a mass-action modifier, which is not worth the extra fork code.
 - [A refresh that lands in the milliseconds between a revoke's check and its write can still issue a successor while the page confirms the revoke.] The window is the length of one request; the successor then shows as active and can be revoked. Accepted rather than locking around the refresh.
 - [Shared clients saved while the setting was on keep working after it is turned off.] The consuming store pins the setting off from the start.
+- [A built-in prompt stays offered to a user whose role lacks one of its tools.] The client then gets that tool's permission refusal. Filtering prompts per user would repeat the tool list's checks for a menu entry; not worth it.
+- [`option_labels` changes from a list to an object.] As with the entry list, clients read the shape from each answer; nothing stored depends on the old one.
 
 ## Migration Plan
 

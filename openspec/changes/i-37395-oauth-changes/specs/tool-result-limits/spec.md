@@ -46,6 +46,13 @@ A result without paging that would hold more than 200 entries SHALL return the f
 - **WHEN** a `system.config.get` call would return more than 200 entries
 - **THEN** it returns 200 entries, `truncated: true`, and a message suggesting a narrower path or a `scope_code`
 
+### Requirement: Compact JSON results
+A tool that follows the shared result rules SHALL return its JSON text without indentation or line breaks between values. `system.whoami`, `system.store.list` and `system.config.get` follow this rule.
+
+#### Scenario: Compact settings read
+- **WHEN** a connection calls `system.config.get`, `system.whoami` or `system.store.list`
+- **THEN** the result's text is JSON on one line, with no indentation, and decodes to the same data as before
+
 ### Requirement: Short fixed lists are not paged
 A list whose length is fixed by store setup and stays small, such as websites and store views, SHALL be returned whole, without paging.
 

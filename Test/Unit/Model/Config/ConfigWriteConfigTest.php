@@ -10,6 +10,7 @@ namespace Magebit\Mcp\Test\Unit\Model\Config;
 
 use Magebit\Mcp\Model\Config\ConfigWriteConfig;
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -46,8 +47,8 @@ class ConfigWriteConfigTest extends TestCase
      * @param mixed $raw
      * @param list<string> $expected
      * @return void
-     * @dataProvider allowedPathsProvider
      */
+    #[DataProvider('allowedPathsProvider')]
     public function testGetAllowedPathsParsesTheTextarea(mixed $raw, array $expected): void
     {
         $this->scopeConfig->expects($this->once())

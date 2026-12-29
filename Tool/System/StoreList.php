@@ -67,8 +67,8 @@ class StoreList implements ToolInterface
     public function getDescription(): string
     {
         return 'Enumerate every website, store group, and store view on this '
-            . 'Magento instance. Use the returned ids to scope other tools '
-            . '(e.g. filter `sales_order_list` by `store_id`). Admin-scope id '
+            . 'Magento instance. Use the returned website codes in `website_code` '
+            . 'and the website or store view codes in `scope_code` of other tools. Admin-scope id '
             . '`0` is excluded. Optionally narrow the tree to one or more '
             . 'websites with `website_id`.';
     }
@@ -167,7 +167,7 @@ class StoreList implements ToolInterface
             'stores' => $stores,
         ];
 
-        $json = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        $json = json_encode($payload, JSON_UNESCAPED_SLASHES);
         if ($json === false) {
             throw new LocalizedException(__('Failed to encode store list as JSON.'));
         }

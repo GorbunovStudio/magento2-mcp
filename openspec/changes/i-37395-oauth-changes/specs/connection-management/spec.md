@@ -60,6 +60,14 @@ A revoke SHALL confirm only a connection row that was still active and that this
 - **WHEN** a user has two connections from the same client and revokes one of them
 - **THEN** only that connection ends and the other keeps working
 
+### Requirement: A failed revoke is reported
+A mass revoke SHALL report the connections it tried to revoke and could not, with one warning giving their number, and SHALL write a log entry for each such connection. Its count SHALL include only the connections it revoked.
+
+#### Scenario: Second of two connections fails
+- **WHEN** a user mass-revokes two active connections and revoking the second one fails
+- **THEN** the page confirms "Revoked 1 connection(s)." and shows one warning that 1 connection could not be revoked and that the user should try again
+- **AND** the module log has an entry naming the connection ID and the error
+
 ### Requirement: A filtered "Select All" warns about hidden renewals
 For a user without the MCP Connections permission, a mass revoke submitted with "Select All" while grid filters are applied SHALL show one notice that renewed connections may have moved outside the filters. The page hides that user's revoked rows, so a renewed row cannot reach the mass action's renewal notice, and its current entry may not match the filters.
 

@@ -10,6 +10,7 @@ namespace Magebit\Mcp\Prompt\System;
 
 use Magebit\Mcp\Api\Data\PromptMessage;
 use Magebit\Mcp\Api\PromptInterface;
+use Magebit\Mcp\Api\ToolDependentPromptInterface;
 
 /**
  * "Is my store healthy?" — parameterless triage prompt.
@@ -18,8 +19,10 @@ use Magebit\Mcp\Api\PromptInterface;
  * "indexer", "notification" in its user-facing reply, since the audience is
  * a store owner / staff member, not a Magento dev.
  */
-class HealthCheckPrompt implements PromptInterface
+class HealthCheckPrompt implements PromptInterface, ToolDependentPromptInterface
 {
+    private const REQUIRED_TOOLS = ['system.cache.list', 'system.index.list', 'system.notification.list'];
+
     /**
      * @inheritDoc
      */
@@ -51,6 +54,14 @@ class HealthCheckPrompt implements PromptInterface
     public function getArguments(): array
     {
         return [];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getRequiredTools(): array
+    {
+        return self::REQUIRED_TOOLS;
     }
 
     /**

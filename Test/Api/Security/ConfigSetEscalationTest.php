@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Test\Api\Security;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Magebit\Mcp\Model\JsonRpc\ErrorCode;
 use Magebit\Mcp\Test\Api\McpTestCase;
 
@@ -57,11 +58,11 @@ class ConfigSetEscalationTest extends McpTestCase
     }
 
     /**
-     * @dataProvider protectedPaths
      * @param string $path
      * @param string $value
      * @return void
      */
+    #[DataProvider('protectedPaths')]
     public function testProtectedPathIsRefusedEvenWhenAllowlisted(string $path, string $value): void
     {
         $hadRow = ConfigState::hasRow($path);
@@ -148,6 +149,8 @@ class ConfigSetEscalationTest extends McpTestCase
         $error = $response['body']['error'] ?? null;
         self::assertIsArray($error);
 
-        return (string) ($error['message'] ?? '');
+        $message = $error['message'] ?? '';
+
+        return is_scalar($message) ? (string) $message : '';
     }
 }

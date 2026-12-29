@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Test\Api\Security;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Magebit\Mcp\Model\JsonRpc\ErrorCode;
 use Magebit\Mcp\Test\Api\McpTestCase;
 use Magento\Framework\App\Filesystem\DirectoryList;
@@ -58,10 +59,10 @@ class LogReaderEscalationTest extends McpTestCase
     }
 
     /**
-     * @dataProvider forbiddenNames
      * @param string $file
      * @return void
      */
+    #[DataProvider('forbiddenNames')]
     public function testTailRefusesName(string $file): void
     {
         $response = $this->toolsCall('system.log.tail', ['file' => $file, 'lines' => 5]);
@@ -70,10 +71,10 @@ class LogReaderEscalationTest extends McpTestCase
     }
 
     /**
-     * @dataProvider forbiddenNames
      * @param string $file
      * @return void
      */
+    #[DataProvider('forbiddenNames')]
     public function testGrepRefusesName(string $file): void
     {
         $response = $this->toolsCall(
@@ -167,7 +168,9 @@ class LogReaderEscalationTest extends McpTestCase
         $error = $response['body']['error'] ?? null;
         self::assertIsArray($error);
 
-        return (string) ($error['message'] ?? '');
+        $message = $error['message'] ?? '';
+
+        return is_scalar($message) ? (string) $message : '';
     }
 
     /**
