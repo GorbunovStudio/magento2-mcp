@@ -61,6 +61,8 @@
                                       title="Tool: Apply Change" sortOrder="190"/>
                             <resource id="Magebit_Mcp::tool_change_revert_preview"
                                       title="Tool: Preview Revert of a Change" sortOrder="200"/>
+                            <resource id="Magebit_Mcp::tool_media_image_upload_link"
+                                      title="Tool: Get Image Upload Links" sortOrder="210"/>
                         </resource>
                         <resource id="Magebit_Mcp::config" title="MCP Configuration" sortOrder="40"/>
                     </resource>

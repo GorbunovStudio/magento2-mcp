@@ -396,6 +396,27 @@ Implement `UnderlyingAclAwareInterface` and `ContextualAclAwareInterface` on it 
 
 The flow binds a pending change to the Admin user and the OAuth client (or the token, for a connection created in the Admin) of the preview, for 15 minutes. `change.apply` refuses a record that changed since the preview.
 
+## Using uploaded images in a change
+
+Staff upload an image with a link from `media.image.upload_link` and give the `upload_id` to your preview tool. The image is stored under `pub/media/mcp/pending/` and changes nothing until your change is applied. Use `Magebit\Mcp\Api\ImageUploadsInterface`:
+
+```php
+// In the preview tool, with the calling user's ID:
+$upload = $this->imageUploads->find($uploadId, $adminUserId);
+if ($upload === null) {
+    // unknown ID, or another user's upload
+}
+if (!$upload['usable']) {
+    // older than the upload link lifetime: ask for a new upload
+}
+$payload['image'] = $upload['path']; // relative to the media directory; also `format`, `size`, `uploaded_at`
+
+// In the handler's apply():
+$url = $this->imageUploads->copyToApplied($payload['image']); // '/mcp/applied/...'
+```
+
+`copyToApplied()` copies the file to `pub/media/mcp/applied/` unless its copy exists, keeps the pending file and throws a `LocalizedException` when the pending file is gone, so the apply rolls back and the user previews again. Applied copies are never deleted, so a revert can show them again. A module that keeps images in storage of its own, such as a product's media gallery, can copy the pending file there directly instead. Pending files are deleted at a later upload once they are older than 180 minutes, so a preview made from a usable upload can still be applied.
+
 ## Testing a tool locally
 
 ```bash

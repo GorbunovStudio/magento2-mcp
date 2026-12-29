@@ -14,6 +14,8 @@
                 type="Magebit\Mcp\Model\OAuth\ClientPresetProvider"/>
     <preference for="Magebit\Mcp\Api\ChangePlannerInterface"
                 type="Magebit\Mcp\Model\Change\ChangePlanner"/>
+    <preference for="Magebit\Mcp\Api\ImageUploadsInterface"
+                type="Magebit\Mcp\Model\Upload\ImageUploads"/>
 
     <type name="Magebit\Mcp\Logger\Handler">
         <arguments>
@@ -40,6 +42,7 @@
                 <item name="marketing" xsi:type="string">Marketing</item>
                 <item name="reports" xsi:type="string">Reports</item>
                 <item name="change" xsi:type="string">Changes</item>
+                <item name="media" xsi:type="string">Media</item>
             </argument>
         </arguments>
     </type>
@@ -427,6 +430,9 @@
                 </item>
                 <item name="change.revert_preview" xsi:type="object">
                     Magebit\Mcp\Tool\Change\RevertPreview
+                </item>
+                <item name="media.image.upload_link" xsi:type="object">
+                    Magebit\Mcp\Tool\Media\ImageUploadLink
                 </item>
             </argument>
         </arguments>
