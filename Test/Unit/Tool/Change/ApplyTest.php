@@ -172,15 +172,16 @@ class ApplyTest extends ChangeToolTestCase
         $handler->method('getLockNames')->willReturn([]);
         $handler->method('snapshot')->willReturnOnConsecutiveCalls(['email' => 'a@example.com'], ['id' => 77]);
         $handler->expects(self::once())->method('resolveChanges')
-            ->with(json_decode($this->rows[10]['diff_json'], true), ['id' => 77])
+            ->with($this->rowReader->decode($this->rows[10]['diff_json']), ['id' => 77])
             ->willReturn([['record' => 'Customer 77', 'field' => 'email', 'old' => null, 'new' => 'x']]);
+        /** @var ChangeHandlerInterface $handler */
         $this->pool = new ChangeHandlerPool(['order_email' => $handler]);
         $resolved = '[{"record":"Customer 77","field":"email","old":null,"new":"x"}]';
         $this->resource->expects(self::once())->method('markApplied')->with(10, '{"id":77}', self::NOW, $resolved);
 
         $result = $this->tool()->execute(['change_id' => 10]);
 
-        self::assertSame('Customer 77', json_decode($result->getContent()[0]['text'], true)['changes'][0]['record']);
+        self::assertSame('Customer 77', $this->decodeResult($result)['changes'][0]['record']);
     }
 
     public function testAppliesAndRecordsTheChange(): void
@@ -209,7 +210,7 @@ class ApplyTest extends ChangeToolTestCase
 
         $result = $this->tool()->execute(['change_id' => 10]);
 
-        $data = json_decode($result->getContent()[0]['text'], true);
+        $data = $this->decodeResult($result);
         self::assertSame(10, $data['change_id']);
         self::assertTrue($data['reversible']);
         self::assertSame('new@example.com', $data['changes'][0]['new']);
@@ -392,7 +393,7 @@ class ApplyTest extends ChangeToolTestCase
 
         $result = $this->tool()->execute(['change_id' => 11]);
 
-        $data = json_decode($result->getContent()[0]['text'], true);
+        $data = $this->decodeResult($result);
         self::assertFalse($data['reversible']);
     }
 

@@ -148,7 +148,7 @@ class RevertPreviewTest extends ChangeToolTestCase
 
         $result = $this->tool()->execute(['change_id' => 10]);
 
-        $data = json_decode($result->getContent()[0]['text'], true);
+        $data = $this->decodeResult($result);
         self::assertSame(11, $data['change_id']);
         self::assertSame(10, $data['reverts_change_id']);
         self::assertFalse($data['reversible']);
