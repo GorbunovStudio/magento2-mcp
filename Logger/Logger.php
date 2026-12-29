@@ -14,6 +14,7 @@ use Monolog\Logger as MonologLogger;
 /**
  * Dedicated Monolog channel for the MCP module; see {@see LoggerInterface}.
  */
+// @phpstan-ignore class.extendsFinalByPhpDoc
 class Logger extends MonologLogger implements LoggerInterface
 {
 }

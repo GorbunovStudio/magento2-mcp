@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Test\Unit\Model\OAuth;
 
+use Magebit\Mcp\Model\Config\ModuleConfig;
 use Magebit\Mcp\Model\OAuth\AuthMode;
 use Magebit\Mcp\Model\OAuth\AuthorizationOptions;
 use Magebit\Mcp\Model\OAuth\AuthorizationOptionsValidator;
@@ -26,10 +27,46 @@ class AuthorizationOptionsValidatorTest extends TestCase
 
     private AuthorizationOptionsValidator $validator;
 
+    /**
+     * @phpstan-var ModuleConfig&MockObject
+     */
+    // phpcs:ignore Magento2.Commenting.ClassPropertyPHPDocFormatting
+    private ModuleConfig&MockObject $moduleConfig;
+
     protected function setUp(): void
     {
         $this->userCollectionFactory = $this->createMock(CollectionFactory::class);
-        $this->validator = new AuthorizationOptionsValidator($this->userCollectionFactory);
+        $this->moduleConfig = $this->createMock(ModuleConfig::class);
+        $this->moduleConfig->method('isSharedConnectorsAllowed')->willReturn(true);
+        $this->validator = new AuthorizationOptionsValidator($this->userCollectionFactory, $this->moduleConfig);
+    }
+
+    public function testSharedModeIsRefusedWhileSharedConnectorsAreOff(): void
+    {
+        $moduleConfig = $this->createMock(ModuleConfig::class);
+        $moduleConfig->method('isSharedConnectorsAllowed')->willReturn(false);
+        $this->stubActiveLookups([7 => true]);
+        $validator = new AuthorizationOptionsValidator($this->userCollectionFactory, $moduleConfig);
+
+        $error = $validator->validate(new AuthorizationOptions(
+            mode: AuthMode::SHARED,
+            serviceAdminUserId: 7,
+            allowedAdminUserIds: [],
+            allowedAdminRoleIds: [],
+            disabled: false
+        ));
+
+        self::assertNotNull($error);
+        self::assertStringContainsString('Shared organization connectors are turned off', $error);
+    }
+
+    public function testPersonalModeIsValidWhileSharedConnectorsAreOff(): void
+    {
+        $moduleConfig = $this->createMock(ModuleConfig::class);
+        $moduleConfig->method('isSharedConnectorsAllowed')->willReturn(false);
+        $validator = new AuthorizationOptionsValidator($this->userCollectionFactory, $moduleConfig);
+
+        self::assertNull($validator->validate(AuthorizationOptions::personalDefault()));
     }
 
     public function testPersonalDefaultsAreValid(): void

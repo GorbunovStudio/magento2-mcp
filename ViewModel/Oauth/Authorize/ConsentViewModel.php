@@ -31,13 +31,15 @@ class ConsentViewModel implements ArgumentInterface
      * @param Auth $auth
      * @param Json $jsonSerializer
      * @param CollectionFactory $userCollectionFactory
+     * @param ToolGrantResolver $toolGrantResolver
      */
     public function __construct(
         private readonly ToolResourceTree $toolResourceTree,
         private readonly ToolRegistryInterface $toolRegistry,
         private readonly Auth $auth,
         private readonly Json $jsonSerializer,
-        private readonly CollectionFactory $userCollectionFactory
+        private readonly CollectionFactory $userCollectionFactory,
+        private readonly ToolGrantResolver $toolGrantResolver
     ) {
     }
 
@@ -91,15 +93,62 @@ class ConsentViewModel implements ArgumentInterface
 
     /**
      * @param Client|null $client
-     * @return array<int, array<string, mixed>> jstree payload — nodes outside the
-     *                    client's allowed-tool cap render disabled.
+     * @return array<int, array<string, mixed>> jstree payload — tools the server does not serve are left out;
+     *                    nodes outside the client's allowed-tool cap, or the user's role, render disabled.
      */
     public function getTreeForRender(?Client $client): array
     {
         $tree = $this->toolResourceTree->build($this->resolveAdminUserId());
         $allowedAclIds = $this->buildAllowedAclIdSet($client);
         $this->applyClientAllowedFilter($tree, $allowedAclIds);
-        return $tree;
+        $user = $this->auth->getUser();
+        return $this->applyServedFilter($tree, $user instanceof User ? $user : null);
+    }
+
+    /**
+     * Drops tool leaves the server does not serve and the groups left empty; a served tool whose underlying
+     * Magento permission the role lacks stays visible but not selectable, as `tools/list` would hide it.
+     *
+     * @param array<int, array<string, mixed>> $nodes
+     * @param User|null $user
+     * @return array<int, array<string, mixed>>
+     */
+    private function applyServedFilter(array $nodes, ?User $user): array
+    {
+        $toolsByAclId = [];
+        foreach ($this->toolRegistry->all() as $tool) {
+            $toolsByAclId[$tool->getAclResource()] = $tool;
+        }
+
+        $kept = [];
+        foreach ($nodes as $node) {
+            $id = isset($node['id']) && is_scalar($node['id']) ? (string) $node['id'] : '';
+            $tool = $toolsByAclId[$id] ?? null;
+            if ($tool !== null) {
+                if (!$this->toolGrantResolver->isServed($tool)) {
+                    continue;
+                }
+                $state = isset($node['state']) && is_array($node['state']) ? $node['state'] : [];
+                if (empty($state['disabled']) && $user !== null && !$this->toolGrantResolver->isGrantable($tool, $user)) {
+                    $state['disabled'] = true;
+                    $node['state'] = $state;
+                    $node['a_attr'] = ['title' => (string) __(
+                        'Your admin role lacks the Magento permission this tool needs.'
+                    )];
+                }
+            }
+            if (!empty($node['children']) && is_array($node['children'])) {
+                /** @var array<int, array<string, mixed>> $children */
+                $children = $node['children'];
+                $children = $this->applyServedFilter($children, $user);
+                if ($children === [] && str_starts_with($id, 'mcp_group_')) {
+                    continue;
+                }
+                $node['children'] = $children;
+            }
+            $kept[] = $node;
+        }
+        return $kept;
     }
 
     /**

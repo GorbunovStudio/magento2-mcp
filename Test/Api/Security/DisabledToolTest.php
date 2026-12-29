@@ -71,6 +71,8 @@ class DisabledToolTest extends McpTestCase
         $error = $response['body']['error'] ?? null;
         self::assertIsArray($error);
 
-        return (string) ($error['message'] ?? '');
+        $message = $error['message'] ?? '';
+
+        return is_scalar($message) ? (string) $message : '';
     }
 }

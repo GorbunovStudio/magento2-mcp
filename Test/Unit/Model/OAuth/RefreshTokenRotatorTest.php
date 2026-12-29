@@ -601,7 +601,7 @@ class RefreshTokenRotatorTest extends TestCase
         $issuer = $this->createMock(AccessTokenIssuer::class);
         $issuer->expects(self::once())
             ->method('issue')
-            ->with(7, 'Claude', 42, false, ['catalog.product.list'], 33)
+            ->with(7, 'Claude', 42, true, ['catalog.product.list'], 33)
             ->willReturn($expectedPair);
 
         $rotator = new RefreshTokenRotator(
@@ -637,7 +637,7 @@ class RefreshTokenRotatorTest extends TestCase
         $this->clientCap = ['catalog.product.list'];
         $issuer = $this->createMock(AccessTokenIssuer::class);
         $issuer->expects(self::once())->method('issue')
-            ->with(7, 'Claude', 42, false, ['catalog.product.list'], 33)
+            ->with(7, 'Claude', 42, true, ['catalog.product.list'], 33)
             ->willReturn($this->issuedPair());
 
         $this->rotatorFor(['catalog.product.list', 'sales.order.get'], $issuer)->rotate('presented', 7);
@@ -648,7 +648,7 @@ class RefreshTokenRotatorTest extends TestCase
         $this->clientCap = ['catalog.product.list'];
         $issuer = $this->createMock(AccessTokenIssuer::class);
         $issuer->expects(self::once())->method('issue')
-            ->with(7, 'Claude', 42, false, ['catalog.product.list'], 33)
+            ->with(7, 'Claude', 42, true, ['catalog.product.list'], 33)
             ->willReturn($this->issuedPair());
 
         $this->rotatorFor(null, $issuer)->rotate('presented', 7);
@@ -664,12 +664,12 @@ class RefreshTokenRotatorTest extends TestCase
         $this->rotatorFor(null, $issuer)->rotate('presented', 7);
     }
 
-    public function testARefreshNarrowedToReadOnlyToolsClearsTheWriteFlag(): void
+    public function testARefreshNarrowedToReadOnlyToolsKeepsTheConsentsWriteFlag(): void
     {
         $this->clientCap = ['catalog.product.list'];
         $issuer = $this->createMock(AccessTokenIssuer::class);
         $issuer->expects(self::once())->method('issue')
-            ->with(7, 'Claude', 42, false, ['catalog.product.list'], 33)
+            ->with(7, 'Claude', 42, true, ['catalog.product.list'], 33)
             ->willReturn($this->issuedPair());
 
         $this->rotatorFor(['catalog.product.list', 'system.cache.flush'], $issuer)->rotate('presented', 7);

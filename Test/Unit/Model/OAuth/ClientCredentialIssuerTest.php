@@ -89,6 +89,21 @@ class ClientCredentialIssuerTest extends TestCase
         );
     }
 
+    public function testIssuePublicClientStoresAnEmptySecretHashAndReturnsNoSecret(): void
+    {
+        $client = $this->createMock(Client::class);
+        $client->expects(self::once())->method('setClientSecretHash')->with('');
+        $this->factory->method('create')->willReturn($client);
+        $this->repo->expects(self::once())->method('save')->with($client)->willReturn($client);
+        $this->generator->expects(self::never())->method('generate');
+        $this->hasher->expects(self::never())->method('hash');
+
+        $result = $this->issuer->issue('Claude Code', ['http://127.0.0.1/callback'], ['*'], null, true);
+
+        self::assertSame('', $result['client_secret']);
+        self::assertNotSame('', $result['client_id']);
+    }
+
     public function testIssueRejectsEmptyName(): void
     {
         $this->expectException(InvalidArgumentException::class);

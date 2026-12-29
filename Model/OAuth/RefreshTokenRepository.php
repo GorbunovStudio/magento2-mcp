@@ -119,6 +119,30 @@ class RefreshTokenRepository
     }
 
     /**
+     * Which of the given access tokens can still be renewed: those with a refresh token that is neither revoked
+     * nor expired.
+     *
+     * @param array<int, int> $accessTokenIds
+     * @return array<int, int> The renewable access token IDs.
+     */
+    public function getRenewableAccessTokenIds(array $accessTokenIds): array
+    {
+        if ($accessTokenIds === []) {
+            return [];
+        }
+        $connection = $this->resourceConnection->getConnection();
+        $table = $this->resourceConnection->getTableName('magebit_mcp_oauth_refresh_token');
+        $select = $connection->select()
+            ->distinct()
+            ->from($table, ['access_token_id'])
+            ->where('access_token_id IN (?)', $accessTokenIds)
+            ->where('revoked_at IS NULL')
+            ->where('expires_at > ?', gmdate('Y-m-d H:i:s'));
+
+        return array_map('intval', $connection->fetchCol($select));
+    }
+
+    /**
      * Deletes refresh tokens whose expiry was more than 24 hours ago. Single-bound predicate so
      * the index on `expires_at` is exercised. The 24-hour grace window keeps used and unused
      * expired rows around long enough that audit-log correlations can still resolve them.

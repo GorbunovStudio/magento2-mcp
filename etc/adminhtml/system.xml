@@ -2,6 +2,9 @@
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Config:etc/system_file.xsd">
     <system>
+        <tab id="magebit" translate="label" sortOrder="400">
+            <label>Magebit</label>
+        </tab>
         <section id="magebit_mcp" translate="label" type="text" sortOrder="500"
                  showInDefault="1" showInWebsite="0" showInStore="0">
             <class>separator-top</class>
@@ -172,6 +175,13 @@
             <group id="oauth" translate="label" type="text" sortOrder="50"
                    showInDefault="1" showInWebsite="0" showInStore="0">
                 <label>OAuth 2.1</label>
+                <field id="allow_shared_connectors" translate="label comment" type="select" sortOrder="5"
+                       showInDefault="1" showInWebsite="0" showInStore="0">
+                    <label>Allow Shared Organization Connectors</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>When No, an OAuth client cannot be saved in shared organization connector mode.
+                    Clients already saved in shared mode keep working.</comment>
+                </field>
                 <field id="access_token_lifetime" translate="label comment" type="text" sortOrder="10"
                        showInDefault="1" showInWebsite="0" showInStore="0">
                     <label>Access Token Lifetime (seconds)</label>

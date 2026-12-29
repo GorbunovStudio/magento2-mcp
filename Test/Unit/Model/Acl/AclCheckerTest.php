@@ -12,6 +12,7 @@ use Magebit\Mcp\Model\Acl\AclChecker;
 use Magebit\Mcp\Model\Acl\AclEvaluationScope;
 use Magento\Framework\Acl;
 use Magento\Framework\Acl\Builder as AclBuilder;
+use Magento\Framework\Acl\Role\CurrentRoleContext;
 use Magento\Framework\Authorization;
 use Magento\Framework\Authorization\Policy\Acl as AclPolicy;
 use Magento\Framework\Authorization\PolicyInterface;
@@ -60,7 +61,7 @@ class AclCheckerTest extends TestCase
             fn (array $data): Authorization => $this->pluggedAuthorization($data['aclPolicy'], $data['roleLocator'])
         );
 
-        $this->checker = new AclChecker($this->aclBuilder, $factory, new AclPolicy($this->aclBuilder), $this->scope);
+        $this->checker = new AclChecker($this->aclBuilder, $factory, new AclPolicy($this->aclBuilder, $this->createMock(CurrentRoleContext::class)), $this->scope);
     }
 
     /**

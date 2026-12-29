@@ -11,6 +11,7 @@ namespace Magebit\Mcp\Test\Unit\ViewModel;
 use Magebit\Mcp\Api\ToolInterface;
 use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Model\Tool\DisabledTools;
+use Magebit\Mcp\Model\Tool\DisabledToolsPin;
 use Magebit\Mcp\Model\Tool\WriteMode;
 use Magebit\Mcp\ViewModel\ToolManagement;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -51,7 +52,7 @@ class ToolManagementTest extends TestCase
         $disabled = $this->createMock(DisabledTools::class);
         $disabled->method('getAll')->willReturn(['cms.page.update']);
 
-        $modules = (new ToolManagement($registry, $disabled))->getModules();
+        $modules = (new ToolManagement($registry, $disabled, $this->checker(false)))->getModules();
 
         $this->assertSame(['Magebit_Mcp', 'Magebit_McpCmsTools'], array_keys($modules));
         $cmsRow = $modules['Magebit_McpCmsTools'][0];
@@ -59,5 +60,33 @@ class ToolManagementTest extends TestCase
         $this->assertTrue($cmsRow['write']);
         $this->assertTrue($cmsRow['disabled']);
         $this->assertFalse($modules['Magebit_Mcp'][0]['disabled']);
+    }
+
+    public function testAPinnedListLeavesTurnedOffToolsOut(): void
+    {
+        $registry = $this->createMock(ToolRegistryInterface::class);
+        $registry->method('all')->willReturn([
+            'cms.page.update' => $this->tool('cms.page.update', 'Magebit_Mcp::tool_cms', WriteMode::WRITE),
+            'system.whoami' => $this->tool('system.whoami', 'Magebit_Mcp::tool_system_whoami', WriteMode::READ),
+        ]);
+        $disabled = $this->createMock(DisabledTools::class);
+        $disabled->method('getAll')->willReturn(['cms.page.update']);
+
+        $viewModel = new ToolManagement($registry, $disabled, $this->checker(true));
+
+        $this->assertTrue($viewModel->isListPinned());
+        $names = array_column($viewModel->getModules()['Magebit_Mcp'], 'name');
+        $this->assertSame(['system.whoami'], $names);
+    }
+
+    /**
+     * @param bool $pinned
+     * @return DisabledToolsPin&MockObject
+     */
+    private function checker(bool $pinned): DisabledToolsPin&MockObject
+    {
+        $checker = $this->createMock(DisabledToolsPin::class);
+        $checker->method('isPinned')->willReturn($pinned);
+        return $checker;
     }
 }

@@ -12,6 +12,10 @@ use Magebit\Mcp\Model\Tool\DisabledTools;
 use Magento\Framework\App\Cache\TypeListInterface;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\App\Config\Storage\WriterInterface;
+use Magento\Framework\App\ResourceConnection;
+use Magento\Framework\DB\Adapter\AdapterInterface;
+use Magento\Framework\DB\Select;
+use Magento\Framework\Lock\LockManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -35,6 +39,18 @@ class DisabledToolsTest extends TestCase
     // phpcs:ignore Magento2.Commenting.ClassPropertyPHPDocFormatting
     private TypeListInterface&MockObject $cacheTypeList;
 
+    /**
+     * @var AdapterInterface&MockObject
+     */
+    // phpcs:ignore Magento2.Commenting.ClassPropertyPHPDocFormatting
+    private AdapterInterface&MockObject $connection;
+
+    /**
+     * @var LockManagerInterface&MockObject
+     */
+    // phpcs:ignore Magento2.Commenting.ClassPropertyPHPDocFormatting
+    private LockManagerInterface&MockObject $lockManager;
+
     private DisabledTools $disabledTools;
 
     protected function setUp(): void
@@ -42,7 +58,42 @@ class DisabledToolsTest extends TestCase
         $this->scopeConfig = $this->createMock(ScopeConfigInterface::class);
         $this->writer = $this->createMock(WriterInterface::class);
         $this->cacheTypeList = $this->createMock(TypeListInterface::class);
-        $this->disabledTools = new DisabledTools($this->scopeConfig, $this->writer, $this->cacheTypeList);
+        $this->connection = $this->createMock(AdapterInterface::class);
+        $select = $this->createMock(Select::class);
+        $select->method('from')->willReturnSelf();
+        $select->method('where')->willReturnSelf();
+        $this->connection->method('select')->willReturn($select);
+        $resource = $this->createMock(ResourceConnection::class);
+        $resource->method('getConnection')->willReturn($this->connection);
+        $resource->method('getTableName')->willReturnArgument(0);
+        $this->lockManager = $this->createMock(LockManagerInterface::class);
+        $this->lockManager->method('lock')->willReturn(true);
+        $this->disabledTools = new DisabledTools(
+            $this->scopeConfig,
+            $this->writer,
+            $this->cacheTypeList,
+            $resource,
+            $this->lockManager
+        );
+    }
+
+    /**
+     * The stored value the locked change reads, as a saved row that the writer then updates.
+     *
+     * @param string|null $value
+     * @return void
+     */
+    private function stored(?string $value): void
+    {
+        $this->connection->method('fetchOne')->willReturnCallback(static function () use (&$value) {
+            return $value ?? false;
+        });
+        $this->writer->method('save')->willReturnCallback(
+            function (string $path, string $new) use (&$value): WriterInterface {
+                $value = $new;
+                return $this->writer;
+            }
+        );
     }
 
     public function testGetAllParsesNewlineSeparatedAndSkipsBlanks(): void
@@ -68,7 +119,7 @@ class DisabledToolsTest extends TestCase
 
     public function testSetDisabledAddsSavesAndCleansConfigCache(): void
     {
-        $this->scopeConfig->method('getValue')->willReturn("cms.page.update");
+        $this->stored('cms.page.update');
         $this->writer->expects($this->once())
             ->method('save')
             ->with('magebit_mcp/tools/disabled', "cms.page.update\nsales.order.cancel");
@@ -79,14 +130,14 @@ class DisabledToolsTest extends TestCase
 
     public function testSetDisabledIsIdempotentOnDuplicate(): void
     {
-        $this->scopeConfig->method('getValue')->willReturn("cms.page.update");
+        $this->stored('cms.page.update');
         $this->writer->expects($this->never())->method('save');
         $this->disabledTools->setDisabled('cms.page.update', true);
     }
 
     public function testSetEnabledRemovesAndSaves(): void
     {
-        $this->scopeConfig->method('getValue')->willReturn("cms.page.update\nsales.order.cancel");
+        $this->stored("cms.page.update\nsales.order.cancel");
         $this->writer->expects($this->once())
             ->method('save')
             ->with('magebit_mcp/tools/disabled', 'sales.order.cancel');
@@ -106,18 +157,18 @@ class DisabledToolsTest extends TestCase
         $this->assertSame(['cms.page.update', 'sales.order.cancel'], $this->disabledTools->getAll());
     }
 
-    public function testSetDisabledTwiceInOneRequestSeesFirstChange(): void
+    public function testSetDisabledReportsWhetherTheListChanged(): void
     {
-        // Mock always returns the original stale value, exactly as store
-        // config would mid-request since the writer doesn't mutate it.
-        $this->scopeConfig->method('getValue')->willReturn('cms.page.update');
+        $this->stored('cms.page.update');
 
-        $savedValues = [];
-        $this->writer->expects($this->exactly(2))
-            ->method('save')
-            ->willReturnCallback(function (string $path, string $value) use (&$savedValues): void {
-                $savedValues[] = $value;
-            });
+        $this->assertTrue($this->disabledTools->setDisabled('sales.order.cancel', true));
+        $this->assertFalse($this->disabledTools->setDisabled('sales.order.cancel', true));
+        $this->assertTrue($this->disabledTools->setDisabled('sales.order.cancel', false));
+    }
+
+    public function testSetDisabledTwiceKeepsBothChanges(): void
+    {
+        $this->stored('cms.page.update');
         $this->cacheTypeList->expects($this->exactly(2))->method('cleanType')->with('config');
 
         $this->disabledTools->setDisabled('sales.order.cancel', true);
@@ -125,7 +176,27 @@ class DisabledToolsTest extends TestCase
 
         $this->assertSame(
             ['cms.page.update', 'sales.order.cancel', 'catalog.product.delete'],
-            explode("\n", $savedValues[1])
+            $this->disabledTools->getAll()
         );
+    }
+
+    public function testSetDisabledStartsFromTheStoredListNotTheRequestsCopy(): void
+    {
+        // Another request saved a disable after this one loaded its list.
+        $this->scopeConfig->method('getValue')->willReturn('cms.page.update');
+        $this->stored("cms.page.update\nsales.order.cancel");
+        $this->writer->expects($this->once())->method('save')
+            ->with('magebit_mcp/tools/disabled', "cms.page.update\nsales.order.cancel\ncatalog.product.delete");
+
+        $this->assertSame(['cms.page.update'], $this->disabledTools->getAll());
+        $this->assertTrue($this->disabledTools->setDisabled('catalog.product.delete', true));
+    }
+
+    public function testSetDisabledReleasesTheLock(): void
+    {
+        $this->stored(null);
+        $this->lockManager->expects($this->once())->method('unlock');
+
+        $this->disabledTools->setDisabled('cms.page.update', true);
     }
 }

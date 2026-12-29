@@ -64,3 +64,11 @@
     color: #000;
     margin-left: 8px;
 }
+
+.mcp-oauth-consent__redirect code {
+    word-break: break-all;
+}
+
+#mcp-tool-choice-selected:not(:checked) ~ .mcp-oauth-consent__tree {
+    display: none;
+}

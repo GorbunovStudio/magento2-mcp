@@ -71,7 +71,7 @@ bin/magento magebit:mcp:tools:validate-acl
 bin/magento magebit:mcp:tools:list
 ```
 
-**Check:** `validate-acl` prints `OK — every registered MCP tool has its ACL resource declared.` and exits 0. It is a build gate: a failure means a tool references a permission that does not exist, and that tool is invisible to every role. Fix that before going further.
+**Check:** `validate-acl` prints `OK — every MCP tool that is not turned off has its ACL resource declared.` and exits 0. It is a build gate: a failure means a tool references a permission that does not exist, and that tool is invisible to every role. Fix that before going further.
 
 `tools:list` prints every registered tool with its ACL resource and write mode. **Note the total** — you will compare it against what the server actually serves in stage 6, and the difference is the most informative number in this whole runbook.
 
@@ -130,7 +130,7 @@ Tool surface: repeat `--tool` for an explicit list, or pass `--allow-all-tools` 
 Who may consent:
 
 - Default (`--auth-mode personal`) — every admin authorizes for themselves and gets their own token. Narrow it with `--allowed-admin-user <username>` or `--allowed-admin-role "<role name>"`, repeatable.
-- `--auth-mode shared --service-admin-user <username>` — every consent issues a token bound to that one admin. Use it for an organization-wide connector.
+- `--auth-mode shared --service-admin-user <username>` — every consent issues a token bound to that one admin. Use it for an organization-wide connector. It is refused while *Stores → Configuration → Magebit → MCP Server → OAuth 2.1 → Allow Shared Organization Connectors* is No (`magebit_mcp/oauth/allow_shared_connectors`, Yes by default).
 
 Add `--disabled` to register a client without switching it on.
 

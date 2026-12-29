@@ -15,6 +15,7 @@ use Magebit\Mcp\Model\Tool\WriteMode;
 use Magebit\Mcp\Tool\System\ConfigSet;
 use Magento\Config\Model\Config\Structure\Element\Section;
 use Magento\Framework\Exception\LocalizedException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -87,6 +88,7 @@ class ConfigSetTest extends TestCase
         $schema = $this->tool()->getInputSchema();
 
         $this->assertIsArray($schema['properties']);
+        $this->assertIsArray($schema['properties']['scope']);
         $this->assertSame(['default', 'websites', 'stores'], $schema['properties']['scope']['enum']);
         $this->assertSame(['path', 'value'], $schema['required']);
     }
@@ -280,11 +282,11 @@ class ConfigSetTest extends TestCase
     }
 
     /**
-     * @dataProvider missingArgumentProvider
      * @param array<string, mixed> $arguments
      * @param string $expected
      * @return void
      */
+    #[DataProvider('missingArgumentProvider')]
     public function testMissingOrMistypedArgumentsAreRefused(array $arguments, string $expected): void
     {
         $this->openEveryOtherGate();
@@ -358,10 +360,10 @@ class ConfigSetTest extends TestCase
     /**
      * Contextual resolution runs before schema validation, so the arguments may be anything.
      *
-     * @dataProvider unusablePathProvider
      * @param array<string, mixed> $arguments
      * @return void
      */
+    #[DataProvider('unusablePathProvider')]
     public function testContextualAclIsEmptyWithoutAUsablePath(array $arguments): void
     {
         $this->writer->expects($this->never())->method('sectionFor');

@@ -70,6 +70,21 @@ class AuthorizeHandoffStorageTest extends TestCase
         $this->storage->store('plaintext-nonce', ['client_id' => 'abc', 'state' => 'xyz']);
     }
 
+    public function testStoreKeepsTheHandoffForTenMinutes(): void
+    {
+        $this->hasher->method('hash')->willReturn('h:nonce');
+        $before = time();
+        $this->dateTime->expects(self::once())->method('gmtDate')
+            ->with(null, self::callback(
+                static fn (int $expiry): bool => $expiry >= $before + 600 && $expiry <= time() + 600
+            ))
+            ->willReturn('2026-04-28 12:10:00');
+
+        $this->storage->store('nonce', ['client_id' => 'abc']);
+
+        self::assertSame(600, AuthorizeHandoffStorage::DEFAULT_TTL_SECONDS);
+    }
+
     public function testPeekReturnsParamsAndKeepsRow(): void
     {
         $this->hasher->method('hash')->willReturn('h:nonce');
@@ -110,6 +125,24 @@ class AuthorizeHandoffStorageTest extends TestCase
             ->willReturn(1);
 
         self::assertSame(['client_id' => 'abc'], $this->storage->consume('nonce'));
+    }
+
+    public function testConsumeReturnsNullWhenAnotherRequestDeletedTheRowFirst(): void
+    {
+        $this->hasher->method('hash')->willReturn('h:nonce');
+        $this->dateTime->method('gmtDate')->willReturn('2026-04-28 11:59:00');
+        $select = $this->createMock(Select::class);
+        $select->method('from')->willReturnSelf();
+        $select->method('where')->willReturnSelf();
+        $this->connection->method('select')->willReturn($select);
+        $this->connection->method('fetchRow')->willReturn([
+            'id' => 7,
+            'params_json' => '{"client_id":"abc"}',
+            'expires_at' => '2026-04-28 12:00:00',
+        ]);
+        $this->connection->expects(self::once())->method('delete')->willReturn(0);
+
+        self::assertNull($this->storage->consume('nonce'));
     }
 
     public function testConsumeReturnsNullForUnknownNonce(): void

@@ -10,6 +10,7 @@ namespace Magebit\Mcp\Prompt\System;
 
 use Magebit\Mcp\Api\Data\PromptMessage;
 use Magebit\Mcp\Api\PromptInterface;
+use Magebit\Mcp\Api\ToolDependentPromptInterface;
 
 /**
  * "I just made changes — make them visible" — parameterless write workflow.
@@ -17,8 +18,10 @@ use Magebit\Mcp\Api\PromptInterface;
  * Filtered out of `prompts/list` for tokens / installs that can't write, so
  * a read-only operator never sees an option that would error on selection.
  */
-class RefreshAfterEditPrompt implements PromptInterface
+class RefreshAfterEditPrompt implements PromptInterface, ToolDependentPromptInterface
 {
+    private const REQUIRED_TOOLS = ['system.cache.flush', 'system.index.list', 'system.index.reindex'];
+
     /**
      * @inheritDoc
      */
@@ -49,6 +52,14 @@ class RefreshAfterEditPrompt implements PromptInterface
     public function getArguments(): array
     {
         return [];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getRequiredTools(): array
+    {
+        return self::REQUIRED_TOOLS;
     }
 
     /**

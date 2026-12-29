@@ -35,6 +35,7 @@ class ModuleConfig
     public const XML_PATH_OAUTH_ACCESS_TOKEN_LIFETIME = 'magebit_mcp/oauth/access_token_lifetime';
     public const XML_PATH_OAUTH_REFRESH_TOKEN_LIFETIME_DAYS = 'magebit_mcp/oauth/refresh_token_lifetime_days';
     public const XML_PATH_OAUTH_REAUTH_BEHAVIOR = 'magebit_mcp/oauth/reauth_behavior';
+    public const XML_PATH_OAUTH_ALLOW_SHARED_CONNECTORS = 'magebit_mcp/oauth/allow_shared_connectors';
     public const XML_PATH_MODULE_UPDATES_ENABLED = 'magebit_mcp/module_updates/enabled';
     public const XML_PATH_LOG_ALLOWED_FILES = 'magebit_mcp/log_tools/allowed_files';
 
@@ -69,6 +70,14 @@ class ModuleConfig
     public function isAllowWrites(): bool
     {
         return $this->scopeConfig->isSetFlag(self::XML_PATH_ALLOW_WRITES);
+    }
+
+    /**
+     * @return bool
+     */
+    public function isSharedConnectorsAllowed(): bool
+    {
+        return $this->scopeConfig->isSetFlag(self::XML_PATH_OAUTH_ALLOW_SHARED_CONNECTORS);
     }
 
     /**

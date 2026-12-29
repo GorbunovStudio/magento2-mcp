@@ -38,6 +38,7 @@ class ClientCredentialIssuer
      * @param array<int, string> $redirectUris
      * @param array<int, string> $allowedTools
      * @param AuthorizationOptions|null $auth Defaults to personal mode.
+     * @param bool $isPublic A public client has no secret: an empty hash and an empty plaintext secret.
      * @return array{client: Client, client_id: string, client_secret: string}
      * @throws InvalidArgumentException
      */
@@ -45,7 +46,8 @@ class ClientCredentialIssuer
         string $name,
         array $redirectUris,
         array $allowedTools,
-        ?AuthorizationOptions $auth = null
+        ?AuthorizationOptions $auth = null,
+        bool $isPublic = false
     ): array {
         if (trim($name) === '') {
             throw new InvalidArgumentException('Client name is required.');
@@ -57,8 +59,8 @@ class ClientCredentialIssuer
 
         $options = $auth ?? AuthorizationOptions::personalDefault();
         $clientId = self::generateUuidV4();
-        $plaintextSecret = $this->tokenGenerator->generate();
-        $hash = $this->tokenHasher->hash($plaintextSecret);
+        $plaintextSecret = $isPublic ? '' : $this->tokenGenerator->generate();
+        $hash = $isPublic ? '' : $this->tokenHasher->hash($plaintextSecret);
 
         $client = $this->clientFactory->create();
         $client->setName($name);

@@ -15,11 +15,12 @@ use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\View\Result\PageFactory;
 
 /**
- * MCP connection (bearer token) listing page.
+ * MCP connection (bearer token) listing page. Open to users who may connect; the grid limits users without the
+ * MCP Connections permission to their own connections.
  */
 class Index extends Action implements HttpGetActionInterface
 {
-    public const ADMIN_RESOURCE = 'Magebit_Mcp::mcp_tokens';
+    public const ADMIN_RESOURCE = 'Magebit_Mcp::mcp_oauth_authorize';
 
     /**
      * @param Context $context

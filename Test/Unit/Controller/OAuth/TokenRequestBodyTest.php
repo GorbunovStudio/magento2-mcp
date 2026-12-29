@@ -21,9 +21,10 @@ use Magebit\Mcp\Model\OAuth\IssuedTokenPair;
 use Magebit\Mcp\Model\OAuth\OAuthErrorResponse;
 use Magebit\Mcp\Model\OAuth\PkceVerifier;
 use Magebit\Mcp\Model\OAuth\RefreshTokenRotator;
-use Magebit\Mcp\Model\OAuth\ToolGrantResolver;
+use Magebit\Mcp\Model\Url\PublicUrlBuilder;
 use Magento\Framework\App\Request\Http as HttpRequest;
 use Magento\Framework\App\Response\Http as HttpResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -52,10 +53,10 @@ class TokenRequestBodyTest extends TestCase
     }
 
     /**
-     * @dataProvider credentialParameterProvider
      * @param string $parameter
      * @return void
      */
+    #[DataProvider('credentialParameterProvider')]
     public function testParametersInTheQueryStringAreNotRead(string $parameter): void
     {
         $issuer = $this->createMock(AccessTokenIssuer::class);
@@ -122,9 +123,6 @@ class TokenRequestBodyTest extends TestCase
         $pkce = $this->createMock(PkceVerifier::class);
         $pkce->method('verify')->willReturn(true);
 
-        $resolver = $this->createMock(ToolGrantResolver::class);
-        $resolver->method('hasWriteTool')->willReturn(false);
-
         // The controller turns any throwable into a server_error response; a swallowed one fails here.
         $logger = $this->createMock(LoggerInterface::class);
         $logger->expects(self::never())->method('error');
@@ -139,8 +137,8 @@ class TokenRequestBodyTest extends TestCase
             $issuer,
             $this->createMock(RefreshTokenRotator::class),
             $this->createMock(OAuthErrorResponse::class),
-            $resolver,
             $this->createMock(CorsResponder::class),
+            $this->createMock(PublicUrlBuilder::class),
             $logger
         );
     }

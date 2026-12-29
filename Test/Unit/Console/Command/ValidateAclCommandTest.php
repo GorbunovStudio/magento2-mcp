@@ -12,6 +12,7 @@ use Magebit\Mcp\Api\ToolInterface;
 use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Api\UnderlyingAclAwareInterface;
 use Magebit\Mcp\Console\Command\ValidateAclCommand;
+use Magebit\Mcp\Model\Tool\DisabledTools;
 use Magebit\Mcp\Model\Tool\WriteMode;
 use Magento\Framework\Acl\AclResource\ProviderInterface;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -44,6 +45,15 @@ class ValidateAclCommandTest extends TestCase
 
         self::assertSame(Command::FAILURE, $tester->getStatusCode());
         self::assertStringContainsString(self::OWN_RESOURCE, $tester->getDisplay());
+    }
+
+    public function testSkipsATurnedOffToolWithAnUndeclaredResource(): void
+    {
+        $tester = $this->runCommand([$this->makeTool(self::OWN_RESOURCE)], ['Magebit_Mcp::tools'], true);
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode());
+        self::assertStringContainsString('every MCP tool that is not turned off', $tester->getDisplay());
+        self::assertStringNotContainsString(self::OWN_RESOURCE, $tester->getDisplay());
     }
 
     public function testReportsAnUndeclaredUnderlyingResource(): void
@@ -85,7 +95,7 @@ class ValidateAclCommandTest extends TestCase
      * @phpstan-param list<ToolInterface> $tools
      * @phpstan-param list<string> $declaredResourceIds
      */
-    private function runCommand(array $tools, array $declaredResourceIds): CommandTester
+    private function runCommand(array $tools, array $declaredResourceIds, bool $turnedOff = false): CommandTester
     {
         $byName = [];
         foreach ($tools as $tool) {
@@ -105,7 +115,10 @@ class ValidateAclCommandTest extends TestCase
             ],
         ]);
 
-        $tester = new CommandTester(new ValidateAclCommand($registry, $provider));
+        $disabledTools = $this->createMock(DisabledTools::class);
+        $disabledTools->method('isDisabled')->willReturn($turnedOff);
+
+        $tester = new CommandTester(new ValidateAclCommand($registry, $provider, $disabledTools));
         $tester->execute([]);
 
         return $tester;

@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Model\OAuth;
 
+use Magebit\Mcp\Model\Config\ModuleConfig;
 use Magento\User\Model\ResourceModel\User\CollectionFactory;
 
 /**
@@ -19,9 +20,11 @@ class AuthorizationOptionsValidator
 {
     /**
      * @param CollectionFactory $userCollectionFactory
+     * @param ModuleConfig $moduleConfig
      */
     public function __construct(
-        private readonly CollectionFactory $userCollectionFactory
+        private readonly CollectionFactory $userCollectionFactory,
+        private readonly ModuleConfig $moduleConfig
     ) {
     }
 
@@ -32,6 +35,11 @@ class AuthorizationOptionsValidator
     public function validate(AuthorizationOptions $options): ?string
     {
         if ($options->mode === AuthMode::SHARED) {
+            if (!$this->moduleConfig->isSharedConnectorsAllowed()) {
+                return (string) __(
+                    'Shared organization connectors are turned off. Switch the client to Personal mode.'
+                );
+            }
             if ($options->serviceAdminUserId === null) {
                 return (string) __(
                     'Shared mode requires a Service Admin User. Pick the admin every issued token should be'

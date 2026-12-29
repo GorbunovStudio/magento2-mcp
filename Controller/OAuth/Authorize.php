@@ -18,6 +18,7 @@ use Magebit\Mcp\Model\OAuth\InlineErrorRenderer;
 use Magebit\Mcp\Model\OAuth\PkceVerifier;
 use Magebit\Mcp\Model\OAuth\RedirectUriValidator;
 use Magebit\Mcp\Model\OAuth\ScopeValidator;
+use Magebit\Mcp\Model\Url\PublicUrlBuilder;
 use Magento\Backend\Model\UrlInterface as BackendUrl;
 use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\App\CsrfAwareActionInterface;
@@ -45,6 +46,7 @@ class Authorize implements HttpGetActionInterface, CsrfAwareActionInterface
      * @param BackendUrl $backendUrl
      * @param ScopeValidator $scopeValidator
      * @param InlineErrorRenderer $inlineErrorRenderer
+     * @param PublicUrlBuilder $urlBuilder
      * @param LoggerInterface $logger
      */
     public function __construct(
@@ -57,6 +59,7 @@ class Authorize implements HttpGetActionInterface, CsrfAwareActionInterface
         private readonly BackendUrl $backendUrl,
         private readonly ScopeValidator $scopeValidator,
         private readonly InlineErrorRenderer $inlineErrorRenderer,
+        private readonly PublicUrlBuilder $urlBuilder,
         private readonly LoggerInterface $logger
     ) {
     }
@@ -203,6 +206,14 @@ class Authorize implements HttpGetActionInterface, CsrfAwareActionInterface
             );
         }
 
+        $resource = $this->stringParam('resource');
+        if ($resource !== null
+            && $resource !== ''
+            && rtrim($resource, '/') !== rtrim($this->urlBuilder->getResourceUrl(), '/')
+        ) {
+            throw new OAuthException('invalid_target', 'resource is not this MCP server.');
+        }
+
         // Reject unknown scope values now — protocol scope is only a pre-tick hint;
         // the per-tool cap on the client row bounds the grant.
         $this->scopeValidator->parse($params['scope']);
@@ -253,6 +264,8 @@ class Authorize implements HttpGetActionInterface, CsrfAwareActionInterface
         if ($state !== null) {
             $params['state'] = $state;
         }
+        // RFC 9207: every response names the issuer.
+        $params['iss'] = $this->urlBuilder->getIssuerUrl();
         $query = http_build_query($params);
         $this->response->setHttpResponseCode(302);
         $this->response->setHeader('Location', $redirectUri . $separator . $query, true);

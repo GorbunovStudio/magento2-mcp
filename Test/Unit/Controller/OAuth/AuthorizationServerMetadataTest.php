@@ -169,6 +169,21 @@ class AuthorizationServerMetadataTest extends TestCase
         self::assertTrue($payload['pkce_required']);
     }
 
+    public function testPublicClientsAndIssuerParameterAreAdvertised(): void
+    {
+        $this->withUrls();
+        $this->withGet('/.well-known/oauth-authorization-server/mcp');
+
+        $this->controller->execute();
+        $payload = $this->payload();
+
+        self::assertSame(
+            ['none', 'client_secret_basic', 'client_secret_post'],
+            $payload['token_endpoint_auth_methods_supported']
+        );
+        self::assertTrue($payload['authorization_response_iss_parameter_supported']);
+    }
+
     public function testOptionsRequestShortCircuitsToPreflight(): void
     {
         $this->request->method('getMethod')->willReturn('OPTIONS');
