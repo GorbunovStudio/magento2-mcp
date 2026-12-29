@@ -15,8 +15,13 @@ use Magebit\Mcp\Api\PromptRegistryInterface;
 use Magebit\Mcp\Model\Auth\AuthenticatedContext;
 use Magebit\Mcp\Model\Config\ModuleConfig;
 use Magebit\Mcp\Model\JsonRpc\Handler\PromptsListHandler;
+use Magebit\Mcp\Api\ToolDependentPromptInterface;
+use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Model\JsonRpc\Request;
+use Magebit\Mcp\Model\Prompt\PromptToolsCheck;
+use Magebit\Mcp\Model\Tool\DisabledTools;
 use Magento\User\Model\User;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 class PromptsListHandlerTest extends TestCase
@@ -82,6 +87,36 @@ class PromptsListHandlerTest extends TestCase
         self::assertSame(['system.refresh_after_edit'], $names);
     }
 
+    public function testListsOnlyPromptsWhoseToolsAreServed(): void
+    {
+        /** @var PromptInterface&ToolDependentPromptInterface&MockObject $health */
+        $health = $this->createMockForIntersectionOfInterfaces(
+            [PromptInterface::class, ToolDependentPromptInterface::class]
+        );
+        $health->method('getName')->willReturn('system.health_check');
+        $health->method('getRequiredTools')->willReturn(['system.cache.list']);
+        /** @var PromptInterface&ToolDependentPromptInterface&MockObject $stores */
+        $stores = $this->createMockForIntersectionOfInterfaces(
+            [PromptInterface::class, ToolDependentPromptInterface::class]
+        );
+        $stores->method('getName')->willReturn('system.list_stores');
+        $stores->method('getTitle')->willReturn('Stores');
+        $stores->method('getDescription')->willReturn('desc');
+        $stores->method('getArguments')->willReturn([]);
+        $stores->method('getRequiresWrite')->willReturn(false);
+        $stores->method('getRequiredTools')->willReturn(['system.store.list']);
+        $plain = $this->makePrompt('system.plain', requiresWrite: false);
+
+        $response = $this->makeHandler(
+            [$health, $stores, $plain],
+            allowWrites: true,
+            disabled: ['system.cache.list']
+        )->handle($this->request(), $this->context(allowWritesOnToken: true));
+
+        $names = array_column($this->prompts($response), 'name');
+        self::assertSame(['system.list_stores', 'system.plain'], $names);
+    }
+
     public function testEmitsArgumentsArray(): void
     {
         $prompt = $this->makePrompt(
@@ -104,8 +139,9 @@ class PromptsListHandlerTest extends TestCase
 
     /**
      * @param array<int, PromptInterface> $prompts
+     * @param list<string> $disabled
      */
-    private function makeHandler(array $prompts, bool $allowWrites): PromptsListHandler
+    private function makeHandler(array $prompts, bool $allowWrites, array $disabled = []): PromptsListHandler
     {
         $byName = [];
         foreach ($prompts as $prompt) {
@@ -117,7 +153,14 @@ class PromptsListHandlerTest extends TestCase
         $config = $this->createMock(ModuleConfig::class);
         $config->method('isAllowWrites')->willReturn($allowWrites);
 
-        return new PromptsListHandler($registry, $config);
+        $toolRegistry = $this->createMock(ToolRegistryInterface::class);
+        $toolRegistry->method('has')->willReturn(true);
+        $disabledTools = $this->createMock(DisabledTools::class);
+        $disabledTools->method('isDisabled')->willReturnCallback(
+            static fn (string $name): bool => in_array($name, $disabled, true)
+        );
+
+        return new PromptsListHandler($registry, $config, new PromptToolsCheck($toolRegistry, $disabledTools));
     }
 
     /**

@@ -17,6 +17,7 @@ use Magebit\Mcp\Tool\System\WhoAmI;
 use Magento\Authorization\Model\Role;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\User\Model\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class WhoAmITest extends TestCase
@@ -122,9 +123,7 @@ class WhoAmITest extends TestCase
         self::assertSame('', $payload['lastname']);
     }
 
-    /**
-     * @dataProvider effectiveWritePermissionProvider
-     */
+    #[DataProvider('effectiveWritePermissionProvider')]
     public function testWritePermissionRequiresGlobalAndTokenPermission(
         bool $globalAllowWrites,
         bool $tokenAllowWrites,
@@ -141,6 +140,7 @@ class WhoAmITest extends TestCase
         $adminUser->method('getId')->willReturn(7);
         $adminUser->method('getUsername')->willReturn('operator');
         $adminUser->method('getEmail')->willReturn('operator@example.com');
+        $adminUser->method('getRole')->willReturn($this->createMock(Role::class));
         $this->contextProvider->set(new AuthenticatedContext($token, $adminUser));
 
         $config = $this->createMock(ModuleConfig::class);

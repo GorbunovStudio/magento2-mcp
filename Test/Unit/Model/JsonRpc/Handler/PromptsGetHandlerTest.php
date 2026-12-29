@@ -19,7 +19,11 @@ use Magebit\Mcp\Model\Config\ModuleConfig;
 use Magebit\Mcp\Model\JsonRpc\ErrorCode;
 use Magebit\Mcp\Model\JsonRpc\Handler\PromptsGetHandler;
 use Magebit\Mcp\Model\JsonRpc\Request;
+use Magebit\Mcp\Api\ToolDependentPromptInterface;
+use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Model\Prompt\PromptRenderer;
+use Magebit\Mcp\Model\Prompt\PromptToolsCheck;
+use Magebit\Mcp\Model\Tool\DisabledTools;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\User\Model\User;
 use PHPUnit\Framework\TestCase;
@@ -46,7 +50,8 @@ class PromptsGetHandlerTest extends TestCase
             $registry,
             new PromptRenderer(),
             $this->mockConfig(true),
-            new AuditContext()
+            new AuditContext(),
+            $this->toolsCheck()
         );
 
         $response = $handler->handle(
@@ -151,7 +156,8 @@ class PromptsGetHandlerTest extends TestCase
             $registry,
             new PromptRenderer(),
             $this->mockConfig(true),
-            $auditContext
+            $auditContext,
+            $this->toolsCheck()
         );
 
         $handler->handle(
@@ -181,8 +187,51 @@ class PromptsGetHandlerTest extends TestCase
             $registry,
             new PromptRenderer(),
             $this->mockConfig($allowWritesGlobal),
-            new AuditContext()
+            new AuditContext(),
+            $this->toolsCheck()
         );
+    }
+
+    /**
+     * @param list<string> $registered
+     * @param list<string> $disabled
+     */
+    private function toolsCheck(array $registered = [], array $disabled = []): PromptToolsCheck
+    {
+        $registry = $this->createMock(ToolRegistryInterface::class);
+        $registry->method('has')->willReturnCallback(
+            static fn (string $name): bool => in_array($name, $registered, true)
+        );
+        $disabledTools = $this->createMock(DisabledTools::class);
+        $disabledTools->method('isDisabled')->willReturnCallback(
+            static fn (string $name): bool => in_array($name, $disabled, true)
+        );
+        return new PromptToolsCheck($registry, $disabledTools);
+    }
+
+    public function testRefusesPromptWhoseToolIsTurnedOffAsNotRegistered(): void
+    {
+        $prompt = $this->createMockForIntersectionOfInterfaces([PromptInterface::class, ToolDependentPromptInterface::class]);
+        $prompt->method('getName')->willReturn('system.health_check');
+        $prompt->method('getRequiredTools')->willReturn(['system.cache.list']);
+        $registry = $this->createMock(PromptRegistryInterface::class);
+        $registry->method('get')->willReturn($prompt);
+
+        $handler = new PromptsGetHandler(
+            $registry,
+            new PromptRenderer(),
+            $this->mockConfig(true),
+            new AuditContext(),
+            $this->toolsCheck(['system.cache.list'], ['system.cache.list'])
+        );
+        $response = $handler->handle(
+            new Request(1, false, 'prompts/get', ['name' => 'system.health_check']),
+            $this->context(true, true)
+        );
+
+        self::assertNotNull($response->error);
+        self::assertSame(ErrorCode::PROMPT_NOT_FOUND->value, $response->error->code->value);
+        self::assertSame('Prompt "system.health_check" is not registered.', $response->error->message);
     }
 
     private function mockConfig(bool $allowWrites): ModuleConfig

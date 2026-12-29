@@ -11,14 +11,17 @@ namespace Magebit\Mcp\Prompt\System;
 use Magebit\Mcp\Api\Data\PromptArgument;
 use Magebit\Mcp\Api\Data\PromptMessage;
 use Magebit\Mcp\Api\PromptInterface;
+use Magebit\Mcp\Api\ToolDependentPromptInterface;
 
 /**
  * "Find a setting" — single-argument lookup prompt. The user describes the
  * setting in plain English; the LLM maps it to the right Magento config
  * path and reports the current value.
  */
-class FindSettingPrompt implements PromptInterface
+class FindSettingPrompt implements PromptInterface, ToolDependentPromptInterface
 {
+    private const REQUIRED_TOOLS = ['system.config.get'];
+
     /**
      * @inheritDoc
      */
@@ -55,6 +58,14 @@ class FindSettingPrompt implements PromptInterface
                 required: true
             ),
         ];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getRequiredTools(): array
+    {
+        return self::REQUIRED_TOOLS;
     }
 
     /**

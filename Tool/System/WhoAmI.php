@@ -122,7 +122,7 @@ class WhoAmI implements ToolInterface
             'token_allow_writes' => $writeAccess->tokenAllowsWrites,
         ];
 
-        $json = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        $json = json_encode($payload, JSON_UNESCAPED_SLASHES);
         if ($json === false) {
             throw new LocalizedException(__('Failed to encode authenticated context as JSON.'));
         }

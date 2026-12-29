@@ -10,14 +10,17 @@ namespace Magebit\Mcp\Prompt\System;
 
 use Magebit\Mcp\Api\Data\PromptMessage;
 use Magebit\Mcp\Api\PromptInterface;
+use Magebit\Mcp\Api\ToolDependentPromptInterface;
 
 /**
  * "Show me my stores" — parameterless orientation prompt. Useful first
  * action after a fresh OAuth connection so the operator can confirm "yes,
  * this is the right store" before doing anything else.
  */
-class ListStoresPrompt implements PromptInterface
+class ListStoresPrompt implements PromptInterface, ToolDependentPromptInterface
 {
+    private const REQUIRED_TOOLS = ['system.store.list'];
+
     /**
      * @inheritDoc
      */
@@ -48,6 +51,14 @@ class ListStoresPrompt implements PromptInterface
     public function getArguments(): array
     {
         return [];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function getRequiredTools(): array
+    {
+        return self::REQUIRED_TOOLS;
     }
 
     /**

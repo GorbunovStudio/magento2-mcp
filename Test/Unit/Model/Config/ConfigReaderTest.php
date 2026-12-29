@@ -197,14 +197,57 @@ class ConfigReaderTest extends TestCase
         $entry = $this->reader()->read('general/country/default', 'default', null, 'full')['entries'][0];
         self::assertSame('US', $entry['value']);
         self::assertSame('Default Country', $entry['label']);
-        self::assertSame(['United States'], $entry['option_labels']);
+        self::assertSame('{"US":"United States"}', json_encode($entry['option_labels']));
 
         $multi = $this->reader()->read('general/country/allow', 'default', null, 'full')['entries'][0];
-        self::assertSame(['United States', 'Canada'], $multi['option_labels']);
+        self::assertSame('{"US":"United States","CA":"Canada"}', json_encode($multi['option_labels']));
 
         $summary = $this->reader()->read('general/country/default', 'default', null, 'summary')['entries'][0];
         self::assertArrayNotHasKey('label', $summary);
         self::assertArrayNotHasKey('option_labels', $summary);
+    }
+
+    public function testAValueWithoutAnOptionDoesNotShiftTheLabelsOfTheOthers(): void
+    {
+        $this->values['general/country/allow'][''] = 'US,ZZ,CA';
+
+        $entry = $this->reader()->read('general/country/allow', 'default', null, 'full')['entries'][0];
+
+        self::assertSame('{"US":"United States","CA":"Canada"}', json_encode($entry['option_labels']));
+    }
+
+    public function testAYesNoValueOfZeroKeepsItsLabelAsAnObject(): void
+    {
+        $this->fields['carriers/flatrate/active']['options'] = [
+            ['value' => '1', 'label' => 'Yes'],
+            ['value' => '0', 'label' => 'No'],
+        ];
+        $this->values['carriers/flatrate/active'][''] = '0';
+
+        $entry = $this->reader()->read('carriers/flatrate/active', 'default', null, 'full')['entries'][0];
+
+        self::assertSame('{"0":"No"}', json_encode($entry['option_labels']));
+    }
+
+    public function testANumericValueKeepsItsOptionLabel(): void
+    {
+        $this->fields['carriers/flatrate/active']['options'] = [
+            ['value' => '1405952', 'label' => 'Rule'],
+        ];
+        $this->values['carriers/flatrate/active'][''] = 1405952;
+
+        $entry = $this->reader()->read('carriers/flatrate/active', 'default', null, 'full')['entries'][0];
+
+        self::assertSame('{"1405952":"Rule"}', json_encode($entry['option_labels']));
+    }
+
+    public function testAScopeCodeAtTheDefaultScopeIsRefusedAndNothingIsRead(): void
+    {
+        $this->scopeConfig->expects(self::never())->method('getValue');
+        $this->expectException(LocalizedException::class);
+        $this->expectExceptionMessage('`scope_code` needs `scope` = `websites` or `stores`.');
+
+        $this->reader()->read('carriers/flatrate/active', 'default', 'second', 'summary');
     }
 
     public function testALongValueIsReadInParts(): void

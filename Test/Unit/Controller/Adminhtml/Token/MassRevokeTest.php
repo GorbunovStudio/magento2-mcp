@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Test\Unit\Controller\Adminhtml\Token;
 
+use Magebit\Mcp\Api\LoggerInterface;
 use Magebit\Mcp\Controller\Adminhtml\Token\MassRevoke;
 use Magebit\Mcp\Model\Adminhtml\ConnectionOwnerGuard;
 use Magebit\Mcp\Model\Adminhtml\ConnectionStatus;
@@ -45,8 +46,15 @@ class MassRevokeTest extends TestCase
     // phpcs:ignore Magento2.Commenting.ClassPropertyPHPDocFormatting
     private TokenRepository&MockObject $tokens;
 
+    /**
+     * @phpstan-var LoggerInterface&MockObject
+     */
+    // phpcs:ignore Magento2.Commenting.ClassPropertyPHPDocFormatting
+    private LoggerInterface&MockObject $logger;
+
     protected function setUp(): void
     {
+        $this->logger = $this->createMock(LoggerInterface::class);
         $this->messages = $this->createMock(ManagerInterface::class);
         $this->tokens = $this->createMock(TokenRepository::class);
     }
@@ -56,6 +64,29 @@ class MassRevokeTest extends TestCase
         $this->tokens->expects(self::exactly(2))->method('revoke');
         $this->messages->expects(self::once())->method('addSuccessMessage')->with(self::stringContains('2'));
         $this->messages->expects(self::never())->method('addNoticeMessage');
+
+        $this->controller([$this->row(1, false), $this->row(2, false)])->execute();
+    }
+
+    public function testARevokeThatThrowsIsCountedAsFailedWarnedOnceAndLogged(): void
+    {
+        $this->tokens->expects(self::exactly(2))->method('revoke')->willReturnCallback(
+            function (int $id): Token {
+                if ($id === 2) {
+                    throw new \RuntimeException('db gone');
+                }
+                return $this->createMock(Token::class);
+            }
+        );
+        $this->messages->expects(self::once())->method('addSuccessMessage')
+            ->with('Revoked 1 connection(s).');
+        $this->messages->expects(self::once())->method('addWarningMessage')
+            ->with(self::stringContains('1 connection(s) could not be revoked'));
+        $this->messages->expects(self::never())->method('addNoticeMessage');
+        $this->logger->expects(self::once())->method('error')->with(
+            self::anything(),
+            ['token_id' => 2, 'error' => 'db gone']
+        );
 
         $this->controller([$this->row(1, false), $this->row(2, false)])->execute();
     }
@@ -209,6 +240,6 @@ class MassRevokeTest extends TestCase
             static fn (array $ids): array => array_values(array_intersect($ids, [2]))
         );
 
-        return new MassRevoke($context, $filter, $factory, $this->tokens, $guard, new ConnectionStatus($refreshTokens));
+        return new MassRevoke($context, $filter, $factory, $this->tokens, $guard, new ConnectionStatus($refreshTokens), $this->logger);
     }
 }

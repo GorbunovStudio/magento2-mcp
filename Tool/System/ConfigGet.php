@@ -69,7 +69,7 @@ class ConfigGet implements ToolInterface, UnderlyingAclAwareInterface, Contextua
             . 'a section\'s groups (`payment/*/active`). Values are what Magento applies, including values '
             . 'pinned in app/etc/config.php or env.php. Reads the default scope unless `scope` is `websites` '
             . 'or `stores`; add `scope_code` for one website or store view, or leave it out for every one. '
-            . '`detail=full` adds field and option labels. Passwords, encrypted and secret settings return only '
+            . '`detail=full` adds the field label and `option_labels`, a map from each selected value to its label. Passwords, encrypted and secret settings return only '
             . '`is_set`. Text longer than the detail level allows (200 characters, 4000 at full) is cut with '
             . '`length` and `next_offset`; read the rest of one setting with `offset`. At most 200 entries are '
             . 'returned, with `truncated: true` when a narrower path or a `scope_code` is needed. Only settings '
@@ -93,11 +93,11 @@ class ConfigGet implements ToolInterface, UnderlyingAclAwareInterface, Contextua
                     . '`scope_code`, every website or store view is read.'))
             ->string('scope_code', fn (StringBuilder $s) => $s
                 ->minLength(1)
-                ->description('Website / store code when `scope` is `websites` or `stores`.'))
+                ->description('Website / store code. Needs `scope` = `websites` or `stores`.'))
             ->string('detail', fn (StringBuilder $s) => $s
                 ->enum([LongText::DETAIL_SUMMARY, LongText::DETAIL_FULL])
                 ->description('`summary` (default) gives path, scope, scope code and value; `full` adds the '
-                    . 'field label and option labels.'))
+                    . 'field label and `option_labels` (value => label).'))
             ->integer('offset', fn (IntegerBuilder $i) => $i
                 ->minimum(0)
                 ->description('Character to start text values from, to read the rest of a long value '
@@ -180,7 +180,7 @@ class ConfigGet implements ToolInterface, UnderlyingAclAwareInterface, Contextua
             );
         }
 
-        $json = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $json = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         if ($json === false) {
             throw new LocalizedException(__('Failed to encode the configuration values as JSON.'));
         }

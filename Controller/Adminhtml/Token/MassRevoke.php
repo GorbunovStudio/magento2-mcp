@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Controller\Adminhtml\Token;
 
+use Magebit\Mcp\Api\LoggerInterface;
 use Magebit\Mcp\Model\Adminhtml\ConnectionOwnerGuard;
 use Magebit\Mcp\Model\Adminhtml\ConnectionStatus;
 use Magebit\Mcp\Model\ResourceModel\Token\CollectionFactory;
@@ -36,6 +37,7 @@ class MassRevoke extends Action implements HttpPostActionInterface
      * @param TokenRepository $tokenRepository
      * @param ConnectionOwnerGuard $ownerGuard
      * @param ConnectionStatus $connectionStatus
+     * @param LoggerInterface $logger
      */
     public function __construct(
         Context $context,
@@ -43,7 +45,8 @@ class MassRevoke extends Action implements HttpPostActionInterface
         private readonly CollectionFactory $collectionFactory,
         private readonly TokenRepository $tokenRepository,
         private readonly ConnectionOwnerGuard $ownerGuard,
-        private readonly ConnectionStatus $connectionStatus
+        private readonly ConnectionStatus $connectionStatus,
+        private readonly LoggerInterface $logger
     ) {
         parent::__construct($context);
     }
@@ -71,6 +74,7 @@ class MassRevoke extends Action implements HttpPostActionInterface
         $revoked = 0;
         $skipped = 0;
         $expired = 0;
+        $failed = 0;
         foreach ($collection->getItems() as $token) {
             if (!$token instanceof Token) {
                 continue;
@@ -90,8 +94,12 @@ class MassRevoke extends Action implements HttpPostActionInterface
             try {
                 $this->tokenRepository->revoke($id);
                 $revoked++;
-            } catch (Throwable $ignoredRevokeError) {
-                unset($ignoredRevokeError);
+            } catch (Throwable $e) {
+                $failed++;
+                $this->logger->error('Mass revoke of an MCP connection failed.', [
+                    'token_id' => $id,
+                    'error' => $e->getMessage(),
+                ]);
             }
         }
 
@@ -101,6 +109,13 @@ class MassRevoke extends Action implements HttpPostActionInterface
             $this->messageManager->addSuccessMessage(
                 (string) __('Revoked %1 connection(s).', $revoked)
             );
+        }
+
+        if ($failed > 0) {
+            $this->messageManager->addWarningMessage((string) __(
+                '%1 connection(s) could not be revoked. Try again, and check the MCP log if it keeps failing.',
+                $failed
+            ));
         }
 
         if ($ownUserId !== null && $this->isFilteredSelectAll()) {

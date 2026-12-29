@@ -80,6 +80,15 @@ class ConfigGetTest extends TestCase
         $this->tool->execute(['path' => 'general/country/allow']);
     }
 
+    public function testAnEmptyScopeCodeIsReadAtTheDefaultScope(): void
+    {
+        $this->reader->expects(self::once())->method('read')
+            ->with('general/country/allow', 'default', null, 'summary', 0)
+            ->willReturn(['entries' => [], 'truncated' => false]);
+
+        $this->tool->execute(['path' => 'general/country/allow', 'scope_code' => '']);
+    }
+
     public function testTheResultIsTheEntriesAndTheTruncatedFlag(): void
     {
         $entries = [['path' => 'general/country/allow', 'scope' => 'default', 'scope_code' => null, 'value' => 'US']];

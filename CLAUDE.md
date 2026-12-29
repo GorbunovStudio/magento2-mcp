@@ -61,6 +61,8 @@ In addition to Tools, the module ships the MCP **Prompts** primitive — a `/`-m
 
 **Handlers:** `Model/JsonRpc/Handler/PromptsListHandler` and `…/PromptsGetHandler` serve `prompts/list` and `prompts/get`. The list handler filters out write-requiring prompts when either `magebit_mcp/general/allow_writes` or the token's own `allow_writes` is off — the menu never offers an option that `prompts/get` would just reject. `Model/Prompt/PromptRenderer` does dumb `{{argument_name}}` substitution; missing required args raise `INVALID_PARAMS` before reaching the renderer, missing optional args substitute to empty string.
 
+**Tool-dependent prompts:** a prompt whose body asks the client to call tools implements `Api/ToolDependentPromptInterface::getRequiredTools()`. `Model/Prompt/PromptToolsCheck` is used by both handlers: the list skips the prompt and `prompts/get` answers `PROMPT_NOT_FOUND` while any declared tool is not registered or is turned off. The four shipped prompts declare their tools.
+
 **Audit:** `prompts/get` writes one row to `magebit_mcp_audit_log` with `method='prompts/get'` and `prompt_name=<name>` (new column added to the schema). Argument values flow through the same `PiiRedactor` pass as tool arguments.
 
 **Audience constraint:** every user-facing string on a prompt — `getTitle()`, `getDescription()`, *and the LLM-generated response the body elicits* — targets the store owner, not a Magento dev. Bodies explicitly tell the LLM to translate jargon ("cache disabled" → "page speed feature turned off", etc.). Tool names inside prompt bodies stay technical because they're LLM-facing, not user-facing.
