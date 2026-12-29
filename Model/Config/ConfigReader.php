@@ -57,7 +57,8 @@ class ConfigReader
     /**
      * @param string $path A field, a group, or one field across a section's groups.
      * @param string $scope `default`, `websites` or `stores`.
-     * @param string|null $scopeCode One website or store view; without it, every website or store view.
+     * @param string|null $scopeCode One website or store view; without it, every website or store view. Needs
+     *        a scope other than `default`.
      * @param string $detail `summary` or `full`.
      * @param int $offset Character to start each text value from, to read the rest of a long value.
      * @return array{entries: list<array<string, mixed>>, truncated: bool}
@@ -165,6 +166,11 @@ class ConfigReader
     private function scopesFor(string $scope, ?string $scopeCode): array
     {
         if ($scope === self::SCOPE_DEFAULT) {
+            if ($scopeCode !== null && $scopeCode !== '') {
+                throw new LocalizedException(
+                    __('`scope_code` needs `scope` = `websites` or `stores`.')
+                );
+            }
             return [null];
         }
         if ($scope === ScopeInterface::SCOPE_WEBSITES) {
@@ -232,7 +238,7 @@ class ConfigReader
     /**
      * @param string $field
      * @param mixed $value
-     * @return array{label?: string, option_labels?: list<string>}
+     * @return array{label?: string, option_labels?: object}
      */
     private function labels(string $field, mixed $value): array
     {
@@ -247,6 +253,9 @@ class ConfigReader
         } catch (Throwable) {
             return $labels;
         }
+        if (is_int($value) || is_float($value)) {
+            $value = (string) $value;
+        }
         if ($options === [] || !is_string($value) || $value === '') {
             return $labels;
         }
@@ -254,11 +263,12 @@ class ConfigReader
         foreach (explode(',', $value) as $item) {
             $item = trim($item);
             if (isset($options[$item])) {
-                $selected[] = $options[$item];
+                $selected[$item] = $options[$item];
             }
         }
         if ($selected !== []) {
-            $labels['option_labels'] = $selected;
+            // An object, so a lone `0` key stays a map instead of becoming a list.
+            $labels['option_labels'] = (object) $selected;
         }
         return $labels;
     }

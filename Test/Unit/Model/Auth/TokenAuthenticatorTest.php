@@ -19,6 +19,7 @@ use Magebit\Mcp\Model\Token;
 use Magebit\Mcp\Model\TokenRepository;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\User\Model\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -84,11 +85,7 @@ class TokenAuthenticatorTest extends TestCase
         yield 'not a bearer scheme' => ['Basic YWRtaW46c2VjcmV0'];
         yield 'bearer without token' => ['Bearer '];
         yield 'bearer with only whitespace' => ['Bearer    '];
-    }
-
-    /**
-     * @dataProvider malformedHeaderProvider
-     */
+    }    #[DataProvider('malformedHeaderProvider')]
     public function testRejectsMalformedHeader(?string $header): void
     {
         $this->expectException(UnauthorizedException::class);
@@ -169,11 +166,11 @@ class TokenAuthenticatorTest extends TestCase
     }
 
     /**
-     * @dataProvider lockProvider
      * @param string|null $lockExpires
      * @param bool $refused
      * @return void
      */
+    #[DataProvider('lockProvider')]
     public function testALockedAdminAccountIsRefusedWhileTheLockLasts(?string $lockExpires, bool $refused): void
     {
         $this->tokenHasher->method('hash')->willReturn('h');

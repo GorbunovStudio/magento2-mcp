@@ -17,8 +17,8 @@
                 <jpeg_quality>85</jpeg_quality>
             </image_upload>
             <server_info>
-                <description>MCP Server for this Magento store. Exposes catalog, sales, customer, CMS, marketing, and reporting operations as tools.</description>
-                <instructions>You are connected to a Magento 2 commerce backend via MCP. Prefer the most specific tool for each task — for example, fetch a single product by SKU rather than searching when you already know the SKU. Some tools perform writes; use those only when the user has explicitly asked to change store data.</instructions>
+                <description>MCP server for this Magento store.</description>
+                <instructions>You are connected to a Magento 2 commerce backend via MCP. Prefer the most specific tool for each task. Some tools perform writes; use those only when the user has explicitly asked to change store data.</instructions>
                 <icon_sizes>any</icon_sizes>
             </server_info>
             <security>

@@ -214,7 +214,8 @@ class Apply implements ToolInterface, ContextualAclAwareInterface
                 $handler->restore($entityId, $this->rowReader->decode($original['before_json']), $payload, $actor);
             }
             $afterSnapshot = $handler->snapshot($entityId, $payload);
-            $changes = $this->rowReader->decode($row['diff_json']);
+            /** @var list<array<string, mixed>> $changes */
+            $changes = array_values($this->rowReader->decode($row['diff_json']));
             if ($handler instanceof AppliedChangeResolverInterface) {
                 $changes = $handler->resolveChanges($changes, $afterSnapshot);
             }

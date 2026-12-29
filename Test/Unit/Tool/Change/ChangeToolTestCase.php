@@ -10,6 +10,7 @@ namespace Magebit\Mcp\Test\Unit\Tool\Change;
 
 use Magebit\Mcp\Api\ChangeHandlerInterface;
 use Magebit\Mcp\Api\Data\TokenInterface;
+use Magebit\Mcp\Api\ToolResultInterface;
 use Magebit\Mcp\Model\Auth\AuthenticatedContext;
 use Magebit\Mcp\Model\Auth\AuthenticatedContextProvider;
 use Magebit\Mcp\Model\Change\ChangeHandlerPool;
@@ -68,7 +69,7 @@ abstract class ChangeToolTestCase extends TestCase
         $this->dateTime->method('gmtTimestamp')->willReturn(strtotime(self::NOW . ' UTC'));
         $this->dateTime->method('gmtDate')->willReturnCallback(
             static fn (?string $format = null, mixed $input = null): string
-                => $input === null ? self::NOW : gmdate('Y-m-d H:i:s', (int) $input)
+                => $input === null ? self::NOW : gmdate('Y-m-d H:i:s', is_numeric($input) ? (int) $input : 0)
         );
     }
 
@@ -98,5 +99,21 @@ abstract class ChangeToolTestCase extends TestCase
             'expires_at' => '2026-12-16 10:15:00',
             'applied_at' => null,
         ];
+    }
+
+    /**
+     * The tool's JSON text, decoded.
+     *
+     * @param ToolResultInterface $result
+     * @return array{change_id: int, reverts_change_id: int, reversible: bool, revert_refusal: string, changes: list<array<string, mixed>>}
+     */
+    protected function decodeResult(ToolResultInterface $result): array
+    {
+        $text = $result->getContent()[0]['text'] ?? '';
+        self::assertIsString($text);
+        /** @var array{change_id: int, reverts_change_id: int, reversible: bool, revert_refusal: string, changes: list<array<string, mixed>>} $data */
+        $data = json_decode($text, true, 512, JSON_THROW_ON_ERROR);
+
+        return $data;
     }
 }

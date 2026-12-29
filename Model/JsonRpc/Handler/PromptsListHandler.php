@@ -14,22 +14,25 @@ use Magebit\Mcp\Model\Config\ModuleConfig;
 use Magebit\Mcp\Model\JsonRpc\HandlerInterface;
 use Magebit\Mcp\Model\JsonRpc\Request;
 use Magebit\Mcp\Model\JsonRpc\Response;
+use Magebit\Mcp\Model\Prompt\PromptToolsCheck;
 
 /**
  * Handles the `prompts/list` JSON-RPC method. Write-requiring prompts are
  * filtered out when either the global allow-writes flag or the token's own
- * `allow_writes` is off, so the client menu never offers an option that
- * `prompts/get` would just reject.
+ * `allow_writes` is off, and so are prompts whose tools are not served, so the client menu never offers an option
+ * that `prompts/get` would just reject.
  */
 class PromptsListHandler implements HandlerInterface
 {
     /**
      * @param PromptRegistryInterface $promptRegistry
      * @param ModuleConfig $config
+     * @param PromptToolsCheck $toolsCheck
      */
     public function __construct(
         private readonly PromptRegistryInterface $promptRegistry,
-        private readonly ModuleConfig $config
+        private readonly ModuleConfig $config,
+        private readonly PromptToolsCheck $toolsCheck
     ) {
     }
 
@@ -50,7 +53,7 @@ class PromptsListHandler implements HandlerInterface
         $prompts = [];
 
         foreach ($this->promptRegistry->all() as $prompt) {
-            if ($prompt->getRequiresWrite() && !$writesAllowed) {
+            if (($prompt->getRequiresWrite() && !$writesAllowed) || !$this->toolsCheck->isServed($prompt)) {
                 continue;
             }
             $arguments = [];

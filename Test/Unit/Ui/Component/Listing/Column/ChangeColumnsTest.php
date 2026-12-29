@@ -38,7 +38,10 @@ class ChangeColumnsTest extends TestCase
             ['name' => 'revert_refusal']
         );
 
-        return $column->prepareDataSource(['data' => ['items' => [$item]]])['data']['items'][0]['revert_refusal'];
+        /** @var array{data: array{items: list<array<string, string>>}} $source */
+        $source = $column->prepareDataSource(['data' => ['items' => [$item]]]);
+
+        return $source['data']['items'][0]['revert_refusal'];
     }
 
     public function testRevertStates(): void
@@ -70,6 +73,7 @@ class ChangeColumnsTest extends TestCase
             ['record' => 'Order 1', 'field' => 'guest order', 'old' => true, 'new' => false],
         ]);
 
+        /** @var array{data: array{items: list<array<string, string>>}} $items */
         $items = $column->prepareDataSource(['data' => ['items' => [['diff_json' => $json], ['diff_json' => 'not json']]]]);
 
         self::assertSame(

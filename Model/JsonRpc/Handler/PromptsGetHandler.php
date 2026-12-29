@@ -19,6 +19,7 @@ use Magebit\Mcp\Model\JsonRpc\HandlerInterface;
 use Magebit\Mcp\Model\JsonRpc\Request;
 use Magebit\Mcp\Model\JsonRpc\Response;
 use Magebit\Mcp\Model\Prompt\PromptRenderer;
+use Magebit\Mcp\Model\Prompt\PromptToolsCheck;
 use Magento\Framework\Exception\NoSuchEntityException;
 
 /**
@@ -35,12 +36,14 @@ class PromptsGetHandler implements HandlerInterface
      * @param PromptRenderer $renderer
      * @param ModuleConfig $config
      * @param AuditContext $auditContext
+     * @param PromptToolsCheck $toolsCheck
      */
     public function __construct(
         private readonly PromptRegistryInterface $promptRegistry,
         private readonly PromptRenderer $renderer,
         private readonly ModuleConfig $config,
-        private readonly AuditContext $auditContext
+        private readonly AuditContext $auditContext,
+        private readonly PromptToolsCheck $toolsCheck
     ) {
     }
 
@@ -66,6 +69,9 @@ class PromptsGetHandler implements HandlerInterface
         try {
             $prompt = $this->promptRegistry->get($name);
         } catch (NoSuchEntityException) {
+            $prompt = null;
+        }
+        if ($prompt === null || !$this->toolsCheck->isServed($prompt)) {
             return $this->fail(
                 $request,
                 ErrorCode::PROMPT_NOT_FOUND,
