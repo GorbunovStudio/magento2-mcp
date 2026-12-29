@@ -1,6 +1,6 @@
 # Tasks
 
-Unit tests and PHPStan run in a Magento project that has this branch installed as `magebitcom/magento2-mcp-module`: `vendor/bin/phpunit -c dev/tests/unit/phpunit.xml.dist <module-path>/Test/Unit` and `vendor/bin/phpstan analyse <module-path> -c <module-path>/phpstan.neon`. The Budsies store runs PHPUnit 12, and some unchanged upstream tests use APIs it no longer has (for example `MockBuilder::addMethods()` and docblock data providers). Run both checks once on the unchanged `budsies` revision in the same project to record the baseline. New and changed tests are written for that PHPUnit version; porting unrelated upstream tests is not part of this change.
+Unit tests and PHPStan run in a Magento project that has this branch installed as `magebitcom/magento2-mcp-module`: `vendor/bin/phpunit -c dev/tests/unit/phpunit.xml.dist <module-path>/Test/Unit` and `vendor/bin/phpstan analyse <module-path> -c <module-path>/phpstan.neon`. The Budsies store runs PHPUnit 12; the upstream tests that used APIs it no longer has (`MockBuilder::addMethods()`, docblock data providers, a mock of an interface with a `method` method) are ported, so the whole unit suite and PHPStan level 9 pass. The only remaining output is the store's missing `allure/allure.config.php` warning.
 
 ## 1. Packaging
 
