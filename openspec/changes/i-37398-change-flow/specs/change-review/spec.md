@@ -84,7 +84,14 @@ On a connection that uses the page, a change tool SHALL open the approval page w
 
 #### Scenario: An apply can be retried
 - **WHEN** the store reports a busy record, a validation rejection or a failed apply that rolled back
-- **THEN** the page shows the failure and keeps the buttons while the change is pending; an expired, outdated, unknown or forbidden change offers no buttons
+- **THEN** the page shows the failure and keeps the buttons while the change is pending
+- **AND** the page offers no buttons if the change is expired, unknown, forbidden or has been refused as outdated
+
+#### Scenario: The records change before anyone presses Apply
+- **WHEN** the records have changed since the preview and the user reopens an otherwise eligible pending change before anyone has tried to apply it
+- **THEN** the page still shows the buttons
+- **AND** when the user presses Apply, the store refuses the change as outdated and cancels it without modifying the records. The page tells the user that the records changed
+- **AND** reopening the page then shows "This change was cancelled. Nothing was changed. Ask for the change again." without buttons
 
 ### Requirement: Approval in the chat is a setting of the connection
 Each connection SHALL have an approval method, **On the page** (default) or **In the chat**, chosen by a person at consent or in the New Connection form for a manual connection. The method SHALL survive code exchange and token renewal. The Connections grid SHALL show it read-only. The server SHALL NOT switch methods based on what a client declares or displays.
