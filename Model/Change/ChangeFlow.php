@@ -139,7 +139,8 @@ class ChangeFlow
         int $changeId,
         array $arguments
     ): ToolResultInterface {
-        $row = $this->resource->fetch($changeId);
+        // Waits for an approval that is still running, to report its committed outcome.
+        $row = $this->resource->fetch($changeId, true);
         if ($row === null) {
             throw new ChangeRefusedException(__('Unknown change ID.'));
         }

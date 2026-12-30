@@ -217,6 +217,7 @@ class ChangeApplierTest extends ChangeToolTestCase
         $cause = new RuntimeException('boom');
         $this->handler->method('snapshot')->willReturn(['email' => 'a@example.com']);
         $this->handler->method('apply')->willThrowException($cause);
+        $this->lockManager->method('unlock')->willReturn(true);
         $this->logger->expects(self::once())->method('error');
 
         try {
@@ -227,19 +228,29 @@ class ChangeApplierTest extends ChangeToolTestCase
         }
     }
 
-    public function testALockThatCannotBeReleasedDoesNotHideTheAppliedChange(): void
+    /**
+     * @return array<string, array{0: bool}>
+     */
+    public static function failedReleases(): array
+    {
+        return ['exception' => [true], 'reported as false' => [false]];
+    }
+
+    #[DataProvider('failedReleases')]
+    public function testALockThatCannotBeReleasedDoesNotHideTheAppliedChange(bool $throws): void
     {
         $this->handler->method('snapshot')->willReturn(['email' => 'a@example.com']);
         $this->db->expects(self::once())->method('commit');
         $released = [];
-        $this->lockManager->method('unlock')->willReturnCallback(static function (string $name) use (&$released): bool {
+        $this->lockManager->method('unlock')->willReturnCallback(static function (string $name) use (&$released, $throws): bool {
             if ($name === 'order_update_1') {
-                throw new RuntimeException('no connection');
+                return $throws ? throw new RuntimeException('no connection') : false;
             }
             $released[] = $name;
             return true;
         });
-        $this->logger->expects(self::once())->method('error');
+        $this->logger->expects(self::once())->method('error')
+            ->with(self::anything(), self::callback(static fn (array $c): bool => $c['lock'] === 'order_update_1'));
 
         $this->apply(10);
 

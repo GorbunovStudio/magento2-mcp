@@ -197,6 +197,7 @@ class DecideTest extends ChangeToolTestCase
     {
         $this->handler->method('snapshot')->willReturn(['email' => 'a@example.com']);
         $this->handler->method('apply')->willThrowException(new RuntimeException('SQL says no: secret'));
+        $this->lockManager->method('unlock')->willReturn(true);
         $this->logger->expects(self::once())->method('error');
 
         $message = $this->decide('apply')->getStructuredContent()['message'];

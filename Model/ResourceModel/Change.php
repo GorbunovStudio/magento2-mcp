@@ -41,7 +41,7 @@ class Change extends AbstractDb
 
     /**
      * @param int $changeId
-     * @param bool $forUpdate Lock the row until the transaction ends.
+     * @param bool $forUpdate Lock the row until the transaction ends; outside one, only wait for its writer.
      * @return array|null
      * @phpstan-return array<string, mixed>|null
      */
@@ -60,6 +60,8 @@ class Change extends AbstractDb
     }
 
     /**
+     * Waits for an approval that is still running, so its caller sees the committed outcome.
+     *
      * @param string $approvalCode
      * @return array|null The change this code approves.
      * @phpstan-return array<string, mixed>|null
@@ -69,7 +71,8 @@ class Change extends AbstractDb
         $connection = $this->connection();
         $select = $connection->select()
             ->from($this->getMainTable())
-            ->where('approval_code_hash = ?', self::hashApprovalCode($approvalCode));
+            ->where('approval_code_hash = ?', self::hashApprovalCode($approvalCode))
+            ->forUpdate(true);
         $row = $connection->fetchRow($select);
 
         return is_array($row) ? $row : null;

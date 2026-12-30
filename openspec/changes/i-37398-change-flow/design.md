@@ -154,6 +154,8 @@ For `failed`, show the retry message for a busy record, the reasons for a Magent
 
 `ToolsCallHandler` skips only the direct tool-selection check for `change.decide`. It retains the write, availability, permission and rate checks. A chat connection cannot use it. For each decision, check the page method on the row and connection, the user, client and the selection of the saved tool (also the original tool for an undo) before disclosing the state or acting. Reuse the corresponding checks in `ChangeApplier`.
 
+The change row is read with `FOR UPDATE`, here and for an approval in the chat. An approval holds the row until it commits, so a call during it waits and then reports the committed outcome, not "expired" or "waiting". If the database gives up waiting (50 seconds by default), the call fails and the page shows the outcome as unconfirmed.
+
 ### Approval in the chat
 
 With `approved_change_id`, `AbstractChangeTool` loads the row and refuses it unless:
@@ -216,7 +218,7 @@ The first version let a connection without changes allowed preview a change. A t
 - The approval page is one self-contained HTML file, `view/base/web/mcp/change.html`, at `ui://magebit-mcp/change-v1.html`, with the media type `text/html;profile=mcp-app`. It loads nothing from the network. A change of the page raises the number, and the earlier address stays in the list.
 - It shows the preview with `textContent` only, never as HTML, since emails and names come from customers.
 - Ask `change.decide` for `status` on opening and once after an apply or cancel with no usable result. No reply within 60 seconds counts as no usable result, and a later reply is ignored. Keep the buttons hidden until a result permits them. Never repeat the decision automatically.
-- Write, permission or rate checks may return a JSON-RPC error before the tool runs. If the status check also gives no usable result, show the error message the client supplied, or "The store did not confirm the change. Check the record before trying again." Show no buttons and claim no outcome.
+- Write, permission or rate checks may return a JSON-RPC error before the tool runs. If the status check also gives no usable result, or says `waiting`, since the store may not have started on the decision, show the error message the client supplied, or "The store did not confirm the change. Check the record before trying again." Show no buttons and claim no outcome.
 - After a decision it sends the outcome to the assistant with `ui/update-model-context` where the client supports it. The assistant may still learn of it only by reading the record.
 - It accepts the answer of `change.decide` from `structuredContent`, which is where the tested clients put it.
 - When the page content is missing, it says that the preview did not arrive and offers no buttons.

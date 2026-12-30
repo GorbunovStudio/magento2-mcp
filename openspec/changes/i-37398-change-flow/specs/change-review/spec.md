@@ -80,7 +80,7 @@ On a connection that uses the page, a change tool SHALL open the approval page w
 #### Scenario: The result of a decision does not arrive
 - **WHEN** the page receives no usable decision result
 - **THEN** it checks the status without resubmitting the decision and shows the confirmed state if available
-- **AND** if the status is unavailable too, it shows the supplied error message or "The store did not confirm the change. Check the record before trying again." without buttons or a claim of success
+- **AND** if the status is unavailable too, or the change still waits because the store may not have started on the decision, it shows the supplied error message or "The store did not confirm the change. Check the record before trying again." without buttons or a claim of success
 
 #### Scenario: An apply can be retried
 - **WHEN** the store reports a busy record, a validation rejection or a failed apply that rolled back

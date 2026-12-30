@@ -138,6 +138,8 @@ async function act(decision) {
     // The decision may have reached the store, so ask for the status instead of sending it again.
     try { state = await decide("status"); }
     catch (statusError) { return showUnconfirmed(error?.message ? error : statusError); }
+    // Still waiting settles nothing: the store may not have started on the decision yet.
+    if (state.status === "waiting") return showUnconfirmed(error);
   }
   showState(state);
   const text = `Change ${changeId}, status "${state.status}": ${state.message}`;

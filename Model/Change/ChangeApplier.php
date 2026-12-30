@@ -259,11 +259,15 @@ class ChangeApplier
      */
     private function release(string $lockName): void
     {
+        $context = ['lock' => $lockName];
         try {
-            $this->lockManager->unlock($lockName);
+            if ($this->lockManager->unlock($lockName)) {
+                return;
+            }
         } catch (Throwable $e) {
-            $this->logger->error('MCP change lock release failed.', ['lock' => $lockName, 'exception' => $e]);
+            $context['exception'] = $e;
         }
+        $this->logger->error('MCP change lock release failed.', $context);
     }
 
     /**
