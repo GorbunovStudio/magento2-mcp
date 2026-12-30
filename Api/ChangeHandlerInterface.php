@@ -54,6 +54,7 @@ interface ChangeHandlerInterface
      * @phpstan-param array<string, mixed> $payload
      * @return array
      * @phpstan-return array<string, mixed>
+     * @throws ValidationException When the record does not exist.
      */
     public function snapshot(int $entityId, array $payload): array;
 

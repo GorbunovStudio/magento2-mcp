@@ -62,7 +62,7 @@ Both end in the same `ChangeApplier`.
 
 - `getAclResources(): string[]` — the Magento resources of the Admin action it mirrors;
 - `getLockNames(int $entityId, array $payload): string[]` — named locks in the order to take them, read from the database before the transaction;
-- `snapshot(int $entityId, array $payload): array` — a fresh read of every field the change writes and of every input its outcome depends on. It reads its main rows with locking reads (`SELECT … FOR UPDATE`), in a fixed order that the handler documents. A missing row cannot be locked: Magento's connections run at READ COMMITTED. A handler whose outcome depends on a row being absent must check that again in `apply()`, right before it writes. The same state gives the same array;
+- `snapshot(int $entityId, array $payload): array` — a fresh read of every field the change writes and of every input its outcome depends on. It reads its main rows with locking reads (`SELECT … FOR UPDATE`), in a fixed order that the handler documents. A missing row cannot be locked: Magento's connections run at READ COMMITTED. A handler whose outcome depends on a row being absent must check that again in `apply()`, right before it writes. The same state gives the same array. It throws `ValidationException` when the record does not exist, which makes a pending change outdated;
 - `diff(array $snapshot, array $payload): array` — the fields recorded in the grid, as `{record, field, old, new}`. Omit derived fields that follow another field and are not restored independently. It throws `ValidationException` when the snapshot no longer supports the payload;
 - `getRevertRefusal(array $snapshot, array $payload): ?string` — why the change could not be reverted, or null, decided from the state before the change;
 - `apply(int $entityId, array $payload, ChangeActor $actor): void` and `restore(int $entityId, array $before, array $payload, ChangeActor $actor): void`;
@@ -143,7 +143,7 @@ The page calls it with `approval_code` and `decision`: `apply`, `cancel` or `sta
 | Applied or already applied | `applied` | No |
 | Cancelled or already cancelled | `cancelled` | No |
 | Expired, including while waiting for locks | `expired` | No |
-| Snapshot changed, original missing or already reverted | `outdated` | No |
+| Snapshot changed, record deleted, original missing or already reverted | `outdated` | No |
 | Wrong user, connection or method; missing permission, disabled or unselected change tool | `refused` | No |
 | Unknown code or missing change row | `unknown` | No |
 | Busy record, Magento validation or duplicate-email rejection, or unexpected apply failure after rollback | `failed` | Yes, while pending |

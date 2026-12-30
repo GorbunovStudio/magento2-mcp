@@ -152,7 +152,7 @@ class ChangeApplier
         $payload = $this->rowReader->decode($row['payload_json'] ?? null);
         try {
             $this->original($row, false);
-            $this->assertUnchanged($row, $handler->snapshot($this->rowReader->int($row, 'entity_id'), $payload));
+            $this->assertUnchanged($row, $handler, $this->rowReader->int($row, 'entity_id'), $payload);
         } catch (ChangeRefusedException $e) {
             // The snapshot waits for an approval that is still running, and that approval changes the records itself.
             $this->assertPending($this->resource->fetch($this->rowReader->int($row, 'change_id')) ?? $row);
@@ -225,7 +225,7 @@ class ChangeApplier
             }
             $this->assertPending($row);
             $original = $this->original($row, true);
-            $this->assertUnchanged($row, $handler->snapshot($entityId, $payload));
+            $this->assertUnchanged($row, $handler, $entityId, $payload);
             $this->assertNotExpired($row);
 
             $actor = new ChangeActor(
@@ -328,15 +328,27 @@ class ChangeApplier
     /**
      * @param array $row
      * @phpstan-param array<string, mixed> $row
-     * @param array $snapshot
-     * @phpstan-param array<string, mixed> $snapshot
+     * @param ChangeHandlerInterface $handler
+     * @param int $entityId
+     * @param array $payload
+     * @phpstan-param array<string, mixed> $payload
      * @return void
      * @throws ChangeRefusedException
      * @throws JsonException
      */
-    private function assertUnchanged(array $row, array $snapshot): void
-    {
-        if ($this->normalize($snapshot) !== $this->rowReader->decode($row['before_json'] ?? null)) {
+    private function assertUnchanged(
+        array $row,
+        ChangeHandlerInterface $handler,
+        int $entityId,
+        array $payload
+    ): void {
+        try {
+            $snapshot = $this->normalize($handler->snapshot($entityId, $payload));
+        } catch (ValidationException) {
+            // The record was deleted since the preview.
+            $snapshot = null;
+        }
+        if ($snapshot !== $this->rowReader->decode($row['before_json'] ?? null)) {
             throw new ChangeRefusedException(
                 __('The records changed since the preview. Nothing was changed. %1', self::ASK_AGAIN),
                 ChangeStatus::OUTDATED

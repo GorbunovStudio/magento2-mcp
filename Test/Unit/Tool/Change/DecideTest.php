@@ -14,6 +14,7 @@ use Magebit\Mcp\Tool\Change\Decide;
 use Magento\Framework\Exception\InputException;
 use Magento\Framework\Lock\LockManagerInterface;
 use Magento\Framework\Phrase;
+use Magento\Framework\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 
@@ -164,6 +165,16 @@ class DecideTest extends ChangeToolTestCase
 
         $this->assertDecision('outdated', 'changed since the preview', 'apply');
         $this->assertDecision('outdated', 'changed since the preview', 'status');
+    }
+
+    public function testADeletedRecordIsOutdated(): void
+    {
+        $this->handler->method('snapshot')
+            ->willThrowException(new ValidationException(new Phrase('Customer not found.')));
+        $this->handler->expects(self::never())->method('apply');
+
+        $this->assertDecision('outdated', 'changed since the preview', 'status');
+        $this->assertDecision('outdated', 'changed since the preview', 'apply');
     }
 
     public function testAnUndoIsOutdatedAfterAnotherUndo(): void
