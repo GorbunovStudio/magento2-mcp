@@ -18,8 +18,8 @@ use Magebit\Mcp\Model\Validator\ProtocolVersionValidator;
 use stdClass;
 
 /**
- * Handles the `initialize` JSON-RPC method. Advertises the `tools` and
- * `prompts` capabilities; `resources`, `sampling`, `logging` are deliberately
+ * Handles the `initialize` JSON-RPC method. Advertises the `tools`, `prompts`
+ * and `resources` capabilities; `sampling` and `logging` are deliberately
  * omitted. `protocolVersion` echoes the client's requested version when it is
  * supported and falls back to the latest otherwise, as the MCP lifecycle
  * requires; {@see ProtocolVersionValidator} owns the supported list so the
@@ -84,6 +84,7 @@ class InitializeHandler implements HandlerInterface
             'capabilities' => [
                 'tools' => new stdClass(),
                 'prompts' => ['listChanged' => false],
+                'resources' => new stdClass(),
             ],
             'serverInfo' => $serverInfo,
         ];

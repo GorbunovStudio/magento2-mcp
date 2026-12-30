@@ -355,6 +355,82 @@ Both must pass; either fails → `-32012 Write not allowed`, with `error.data.re
 
 Write tools SHOULD return `getConfirmationRequired(): true` so MCP clients that support user confirmation (Claude Desktop does) prompt the human before executing. Read tools return `false`. See `Magebit_McpOrderTools` for a canonical example of both.
 
+## Changes the user approves
+
+A tool that changes store data can use the shared change flow instead of writing in its own call. The user asks once, sees a preview that the store wrote and approves it once. The store applies exactly that change, records it in **System > MCP > Changes** and can undo it with `change.revert`. A module adds one handler and one change tool.
+
+The connection decides how the user approves: on the page that the client shows in the chat (default), or by answering the assistant. The flow covers both, together with the expiry, the binding to the Admin user and the client, the permission recheck, the locks, the transaction and the check that the records did not change since the preview.
+
+**1. The handler.** Implement `Magebit\Mcp\Api\ChangeHandlerInterface`:
+
+- `getAclResources()`: the Magento resources of the Admin action it mirrors. They are checked again under the user's current role when the change is approved and when it is undone.
+- `getLockNames()`: named locks taken before the transaction, in the order returned. Return them in the order other code takes the same locks.
+- `snapshot()`: a fresh read of every field the change writes and every input its outcome depends on. Read the main rows with `SELECT ... FOR UPDATE`, in a fixed order. A row that does not exist cannot be locked, so check such an input again in `apply()`. Throw `ValidationException` when the record itself does not exist; an approval is then refused as outdated.
+- `diff()`: the `{record, field, old, new}` lines for the Changes grid, computed from that snapshot alone. Leave out fields that only follow another one. Throw `ValidationException` when the snapshot no longer supports the payload.
+- `getPreview()` and `getRevertPreview()`: a `Magebit\Mcp\Api\Data\ChangePreview` with every text the user sees and the assistant's data. Write complete sentences for staff, without field names or internal IDs. Say who gets an email and, except on an undo, whether the change can be undone. Check the user's permission with `AclChecker` before you name other records, and give their count otherwise.
+- `getRevertRefusal()`: why the change cannot be reverted, or null. A change is reversible only when `restore()` gives every record exactly its before value. The reason can reach another user, so it must not name records that user may not see.
+- `apply()` and `restore()`: they run inside the flow's transaction. Do not open another one. `Magebit\Mcp\Api\Data\ChangeActor` names the user, the client and the reverted change for your history entries.
+- `AppliedChangeResolverInterface` (optional): `resolveChanges()` replaces values the preview could not know, such as the ID of a record the change creates, from the snapshot taken right after the apply. The Changes grid shows the result.
+
+Register it under its entity type:
+
+```xml
+<type name="Magebit\Mcp\Model\Change\ChangeHandlerPool">
+    <arguments>
+        <argument name="handlers" xsi:type="array">
+            <item name="my_entity" xsi:type="object">Vendor\Module\Model\Change\MyEntityHandler</item>
+        </argument>
+    </arguments>
+</type>
+```
+
+**2. The change tool.** Extend `Magebit\Mcp\Tool\Change\AbstractChangeTool` and name it after the action, such as `my_entity.rename`. Besides the name, texts and ACL resource, write the arguments and `prepare()`, which validates them and puts everything the outcome depends on into the payload:
+
+```php
+use Magebit\Mcp\Api\Data\PreparedChange;
+use Magebit\Mcp\Model\Tool\Schema\Builder\IntegerBuilder;
+use Magebit\Mcp\Model\Tool\Schema\Builder\ObjectBuilder;
+use Magebit\Mcp\Model\Tool\Schema\Builder\StringBuilder;
+use Magebit\Mcp\Model\Tool\Schema\Schema;
+use Magebit\Mcp\Tool\Change\AbstractChangeTool;
+
+class MyEntityRename extends AbstractChangeTool
+{
+    // getName(), getTitle(), getDescription(), getAclResource()
+
+    protected function getArgumentsSchema(): ObjectBuilder
+    {
+        return Schema::object()
+            ->integer('entity_id', fn (IntegerBuilder $i) => $i->minimum(1)->required())
+            ->string('name', fn (StringBuilder $s) => $s->required());
+    }
+
+    public function getContextualAclResources(array $arguments): array
+    {
+        return [...parent::getContextualAclResources($arguments), 'Vendor_Module::my_entity'];
+    }
+
+    public function prepare(array $arguments): PreparedChange
+    {
+        if (trim((string) $arguments['name']) === '') {
+            return PreparedChange::invalid('Enter a name.');
+        }
+
+        return new PreparedChange('my_entity', $arguments['entity_id'], ['name' => trim($arguments['name'])]);
+    }
+}
+```
+
+A tool with a constructor of its own passes `Magebit\Mcp\Model\Change\ChangeFlow` to the parent. `getContextualAclResources()` keeps the parent's resource, `Magebit_Mcp::tool_change_apply`, which every change tool needs, and adds the Magento permissions, so a user without them is refused at the first call. Errors save nothing and go to the assistant.
+
+In the description, tell the assistant to call the tool as soon as the user asks, to report the change as done only when its status is `applied`, and to undo with `change_revert`.
+
+## Pages and structured results
+
+A tool can return data for the assistant and content for a page separately: return a `Magebit\Mcp\Api\StructuredToolResultInterface`, such as `Magebit\Mcp\Model\Tool\StructuredToolResult`. `getStructuredContent()` reaches the assistant and `getMeta()` only the page. Never put page-only content in the structured data or the text.
+
+Pages are self-contained HTML files in a module's `view` directory, registered in the `pages` argument of `Magebit\Mcp\Model\App\PageRegistry`. They hold no store data. Clients keep the tool list, so raise `version` whenever the file changes: the address changes with it, and every earlier address returns the current page.
+
 ## Testing a tool locally
 
 ```bash

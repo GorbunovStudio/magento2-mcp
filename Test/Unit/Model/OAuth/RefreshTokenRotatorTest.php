@@ -11,6 +11,7 @@ namespace Magebit\Mcp\Test\Unit\Model\OAuth;
 use Magebit\Mcp\Api\LoggerInterface;
 use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Exception\OAuthException;
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
 use Magebit\Mcp\Model\Auth\TokenHasher;
 use Magebit\Mcp\Model\OAuth\AccessTokenIssuer;
 use Magebit\Mcp\Model\OAuth\Client;
@@ -577,6 +578,7 @@ class RefreshTokenRotatorTest extends TestCase
         $accessToken->method('getAdminUserId')->willReturn(42);
         $accessToken->method('getAllowWrites')->willReturn(true);
         $accessToken->method('getScopes')->willReturn(['catalog.product.list']);
+        $accessToken->method('getApprovalMethod')->willReturn(ApprovalMethod::CHAT);
 
         $tokenRepo = $this->createMock(TokenRepository::class);
         $tokenRepo->method('getById')->with(99)->willReturn($accessToken);
@@ -601,7 +603,7 @@ class RefreshTokenRotatorTest extends TestCase
         $issuer = $this->createMock(AccessTokenIssuer::class);
         $issuer->expects(self::once())
             ->method('issue')
-            ->with(7, 'Claude', 42, true, ['catalog.product.list'], 33)
+            ->with(7, 'Claude', 42, true, ['catalog.product.list'], 33, ApprovalMethod::CHAT)
             ->willReturn($expectedPair);
 
         $rotator = new RefreshTokenRotator(
@@ -834,6 +836,7 @@ class RefreshTokenRotatorTest extends TestCase
         $accessToken->method('getId')->willReturn(99);
         $accessToken->method('getAdminUserId')->willReturn(42);
         $accessToken->method('getAllowWrites')->willReturn($allowWrites);
+        $accessToken->method('getApprovalMethod')->willReturn(ApprovalMethod::PAGE);
         $accessToken->method('getScopes')->willReturn($scopes);
         $tokenRepo = $this->createMock(TokenRepository::class);
         $tokenRepo->method('getById')->willReturn($accessToken);

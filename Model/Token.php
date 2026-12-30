@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Magebit\Mcp\Model;
 
 use Magebit\Mcp\Api\Data\TokenInterface;
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
 use Magebit\Mcp\Model\ResourceModel\Token as TokenResource;
 use Magebit\Mcp\Model\Trait\ReturnsStrictTypedData;
 use Magento\Framework\Model\AbstractModel;
@@ -139,6 +140,24 @@ class Token extends AbstractModel implements TokenInterface
     public function setAllowWrites(bool $allow): self
     {
         $this->setData(self::ALLOW_WRITES, $allow ? 1 : 0);
+        return $this;
+    }
+
+    /**
+     * @return ApprovalMethod
+     */
+    public function getApprovalMethod(): ApprovalMethod
+    {
+        return ApprovalMethod::fromValue($this->getData(self::APPROVAL_METHOD));
+    }
+
+    /**
+     * @param ApprovalMethod $method
+     * @return self
+     */
+    public function setApprovalMethod(ApprovalMethod $method): self
+    {
+        $this->setData(self::APPROVAL_METHOD, $method->value);
         return $this;
     }
 

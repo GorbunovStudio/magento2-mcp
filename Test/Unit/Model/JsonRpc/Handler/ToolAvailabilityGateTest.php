@@ -17,6 +17,8 @@ use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Api\ToolResultInterface;
 use Magebit\Mcp\Api\UnderlyingAclAwareInterface;
 use Magebit\Mcp\Model\Acl\AclChecker;
+use Magebit\Mcp\Model\App\PageRegistry;
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
 use Magebit\Mcp\Model\Auth\AuthenticatedContext;
 use Magebit\Mcp\Model\Auth\AuthenticatedContextProvider;
 use Magebit\Mcp\Model\AuditLog\AuditContext;
@@ -203,6 +205,7 @@ class ToolAvailabilityGateTest extends TestCase
             $this->createMock(LoggerInterface::class),
             new ToolDomain([]),
             $disabled,
+            $this->createMock(PageRegistry::class),
             $wired ? $this->toolAvailability() : null
         );
         $response = $handler->handle(
@@ -260,6 +263,7 @@ class ToolAvailabilityGateTest extends TestCase
     private function token(?array $scopes): TokenInterface
     {
         $token = $this->createMock(TokenInterface::class);
+        $token->method('getApprovalMethod')->willReturn(ApprovalMethod::PAGE);
         $token->method('getScopes')->willReturn($scopes);
         $token->method('getAllowWrites')->willReturn(true);
         return $token;

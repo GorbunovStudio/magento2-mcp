@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Model\OAuth;
 
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
 use Magebit\Mcp\Model\Auth\TokenGenerator;
 use Magebit\Mcp\Model\Auth\TokenHasher;
 use Magebit\Mcp\Model\Config\ModuleConfig;
@@ -43,6 +44,7 @@ class AuthCodeIssuer
      * @param string $codeChallengeMethod
      * @param string|null $scope
      * @param array<int, string>|null $grantedTools
+     * @param ApprovalMethod $approvalMethod
      * @return string
      */
     public function issue(
@@ -52,7 +54,8 @@ class AuthCodeIssuer
         string $codeChallenge,
         string $codeChallengeMethod,
         ?string $scope,
-        ?array $grantedTools = null
+        ?array $grantedTools = null,
+        ApprovalMethod $approvalMethod = ApprovalMethod::PAGE
     ): string {
         $plaintext = $this->tokenGenerator->generate();
         $hash = $this->tokenHasher->hash($plaintext);
@@ -68,6 +71,7 @@ class AuthCodeIssuer
         $authCode->setCodeChallengeMethod($codeChallengeMethod);
         $authCode->setScope($scope);
         $authCode->setGrantedTools($grantedTools);
+        $authCode->setApprovalMethod($approvalMethod);
         $authCode->setExpiresAt($expiresAt);
 
         $this->authCodeRepository->save($authCode);

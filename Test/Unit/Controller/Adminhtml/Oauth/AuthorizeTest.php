@@ -14,6 +14,7 @@ use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Controller\Adminhtml\Oauth\Authorize;
 use Magebit\Mcp\Model\Acl\AclChecker;
 use Magebit\Mcp\Model\Auth\AdminUserLookup;
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
 use Magebit\Mcp\Model\OAuth\AdminAuthorizationDecision;
 use Magebit\Mcp\Model\OAuth\AdminAuthorizationGate;
 use Magebit\Mcp\Model\OAuth\AuthCodeIssuer;
@@ -147,6 +148,45 @@ class AuthorizeTest extends TestCase
         self::assertSame('the-code', $query['code']);
         self::assertSame('xyz', $query['state']);
         self::assertSame(self::ISSUER, $query['iss']);
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, ApprovalMethod}>
+     */
+    public static function approvalMethodProvider(): array
+    {
+        return [
+            'not chosen' => [[], ApprovalMethod::PAGE],
+            'page' => [['approval_method' => 'page'], ApprovalMethod::PAGE],
+            'chat' => [['approval_method' => 'chat'], ApprovalMethod::CHAT],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $post
+     * @param ApprovalMethod $expected
+     * @return void
+     */
+    #[DataProvider('approvalMethodProvider')]
+    public function testTheCodeCarriesTheApprovalMethodAndNotInItsScope(array $post, ApprovalMethod $expected): void
+    {
+        $this->codeIssuer->expects(self::once())->method('issue')->with(
+            9,
+            42,
+            self::REDIRECT_URI,
+            'challenge',
+            'S256',
+            'mcp:read mcp:write',
+            ['*'],
+            $expected
+        )->willReturn('the-code');
+
+        $this->submit(
+            $post + ['oauth_action' => 'approve', 'tool_choice' => 'all', 'allow_changes' => '1'],
+            ['*'],
+            // The query never decides.
+            ['approval_method' => 'chat']
+        );
     }
 
     /**

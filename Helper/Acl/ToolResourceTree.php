@@ -12,6 +12,7 @@ use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Model\Acl\AclChecker;
 use Magebit\Mcp\Model\Auth\AdminUserLookup;
 use Magebit\Mcp\Model\Util\ToolDomain;
+use Magebit\Mcp\Tool\Change\Decide;
 use Magento\Framework\Acl\AclResource\ProviderInterface;
 use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\User\Model\User;
@@ -82,6 +83,10 @@ class ToolResourceTree
             }
             /** @var array<string, mixed> $child */
             $childId = isset($child['id']) && is_scalar($child['id']) ? (string) $child['id'] : '';
+            if ($childId === Decide::ACL_RESOURCE) {
+                // Not a tool to choose: it comes with the change tools. The role editor offers the permission.
+                continue;
+            }
             $toolName = $toolsByAclId[$childId] ?? null;
             $hasOwnChildren = !empty($child['children']) && is_array($child['children']);
 

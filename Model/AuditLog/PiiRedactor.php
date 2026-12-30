@@ -32,6 +32,7 @@ class PiiRedactor
         'postcode',
         'card',
         'token',
+        'approval_code',
         'authorization',
         'cookie',
         'ssn',

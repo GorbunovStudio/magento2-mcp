@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Api\Data\OAuth;
 
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
+
 /**
  * One-shot OAuth 2.1 authorization code carrying a PKCE challenge.
  *
@@ -25,6 +27,7 @@ interface AuthCodeInterface
     public const CODE_CHALLENGE = 'code_challenge';
     public const CODE_CHALLENGE_METHOD = 'code_challenge_method';
     public const SCOPE = 'scope';
+    public const APPROVAL_METHOD = 'approval_method';
     public const GRANTED_TOOLS_JSON = 'granted_tools_json';
     public const EXPIRES_AT = 'expires_at';
     public const USED_AT = 'used_at';
@@ -131,6 +134,17 @@ interface AuthCodeInterface
      * @return self
      */
     public function setGrantedTools(?array $tools): self;
+
+    /**
+     * @return ApprovalMethod
+     */
+    public function getApprovalMethod(): ApprovalMethod;
+
+    /**
+     * @param ApprovalMethod $method
+     * @return self
+     */
+    public function setApprovalMethod(ApprovalMethod $method): self;
 
     /**
      * GMT datetime in `Y-m-d H:i:s` format.

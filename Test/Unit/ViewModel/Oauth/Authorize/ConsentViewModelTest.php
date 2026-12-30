@@ -11,6 +11,7 @@ namespace Magebit\Mcp\Test\Unit\ViewModel\Oauth\Authorize;
 use Magebit\Mcp\Api\ToolInterface;
 use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Helper\Acl\ToolResourceTree;
+use Magebit\Mcp\Model\Config\Source\ApprovalMethodOptions;
 use Magebit\Mcp\Model\OAuth\Client;
 use Magebit\Mcp\Model\OAuth\ToolGrantResolver;
 use Magebit\Mcp\ViewModel\Oauth\Authorize\ConsentViewModel;
@@ -107,7 +108,8 @@ class ConsentViewModelTest extends TestCase
             $auth,
             $this->createMock(Json::class),
             $this->createMock(CollectionFactory::class),
-            $grants
+            $grants,
+            new ApprovalMethodOptions()
         );
         return $viewModel->getTreeForRender($client);
     }

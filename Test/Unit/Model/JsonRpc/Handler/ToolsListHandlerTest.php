@@ -8,12 +8,15 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Test\Unit\Model\JsonRpc\Handler;
 
+use Magebit\Mcp\Api\ChangeToolInterface;
 use Magebit\Mcp\Api\Data\TokenInterface;
 use Magebit\Mcp\Api\LoggerInterface;
 use Magebit\Mcp\Api\ToolInterface;
 use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Api\UnderlyingAclAwareInterface;
 use Magebit\Mcp\Model\Acl\AclChecker;
+use Magebit\Mcp\Model\App\PageRegistry;
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
 use Magebit\Mcp\Model\Auth\AuthenticatedContext;
 use Magebit\Mcp\Model\Config\ModuleConfig;
 use Magebit\Mcp\Model\JsonRpc\Handler\ToolsListHandler;
@@ -23,6 +26,7 @@ use Magebit\Mcp\Model\Tool\SchemaSanitizer;
 use Magebit\Mcp\Model\Tool\WriteMode;
 use Magebit\Mcp\Model\Util\ToolDomain;
 use Magento\User\Model\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -304,7 +308,7 @@ class ToolsListHandlerTest extends TestCase
         $config->method('isAllowWrites')->willReturn($allowWrites);
 
         $sanitizer = $this->createMock(SchemaSanitizer::class);
-        $sanitizer->method('sanitize')->willReturnCallback(
+        $sanitizer->method('sanitizeForClient')->willReturnCallback(
             static fn (string $_n, array $schema): array => $schema
         );
 
@@ -323,7 +327,8 @@ class ToolsListHandlerTest extends TestCase
             $sanitizer,
             $logger,
             $toolDomain,
-            $disabledTools
+            $disabledTools,
+            $this->pageRegistry()
         );
     }
 
@@ -398,7 +403,151 @@ class ToolsListHandlerTest extends TestCase
         $token = $this->createMock(TokenInterface::class);
         $token->method('getScopes')->willReturn($scopes);
         $token->method('getAllowWrites')->willReturn($allowWrites);
+        $token->method('getApprovalMethod')->willReturn(ApprovalMethod::PAGE);
         return $token;
+    }
+
+    /**
+     * @return array<string, array{0: list<string>|null}>
+     */
+    public static function selectionsWithAChangeTool(): array
+    {
+        return ['every tool' => [null], 'one change tool' => [['order.update_email']]];
+    }
+
+    /**
+     * @param list<string>|null $scopes
+     */
+    #[DataProvider('selectionsWithAChangeTool')]
+    public function testAPageConnectionGetsReadOnlyChangeToolsWithThePageAndTheDecisionTool(?array $scopes): void
+    {
+        $tools = $this->listChangeTools($scopes, ApprovalMethod::PAGE);
+
+        self::assertArrayHasKey('order_update_email', $tools);
+        $change = $tools['order_update_email'];
+        self::assertSame(['ui' => ['resourceUri' => 'ui://magebit-mcp/change-v1.html']], $change['_meta']);
+        self::assertIsArray($change['annotations']);
+        self::assertTrue($change['annotations']['readOnlyHint']);
+        self::assertFalse($change['annotations']['destructiveHint']);
+        self::assertSame(['email'], $this->properties($change));
+        self::assertArrayHasKey('change_decide', $tools);
+        $decide = $tools['change_decide'];
+        self::assertSame(['ui' => ['visibility' => ['app']]], $decide['_meta']);
+        self::assertIsArray($decide['annotations']);
+        self::assertTrue($decide['annotations']['destructiveHint']);
+    }
+
+    public function testAChatConnectionGetsDestructiveChangeToolsWithTheApprovalArgument(): void
+    {
+        $tools = $this->listChangeTools(null, ApprovalMethod::CHAT);
+
+        self::assertArrayNotHasKey('change_decide', $tools);
+        $change = $tools['order_update_email'];
+        self::assertArrayNotHasKey('_meta', $change);
+        self::assertIsArray($change['annotations']);
+        self::assertFalse($change['annotations']['readOnlyHint']);
+        self::assertTrue($change['annotations']['destructiveHint']);
+        self::assertSame(['email', 'approved_change_id'], $this->properties($change));
+    }
+
+    public function testASelectionOfReadToolsHasNoDecisionTool(): void
+    {
+        self::assertSame(
+            ['order_get'],
+            array_keys($this->listChangeTools(['order.get', 'change.decide'], ApprovalMethod::PAGE))
+        );
+    }
+
+    /**
+     * @return array<string, array{0: bool, 1: list<string>}>
+     */
+    public static function connectionsWithoutChanges(): array
+    {
+        return [
+            'changes not allowed' => [false, []],
+            'no permission to apply' => [true, ['Magebit_Mcp::tool_change_apply']],
+        ];
+    }
+
+    /**
+     * @param list<string> $denied
+     */
+    #[DataProvider('connectionsWithoutChanges')]
+    public function testChangeToolsAreLeftOutWithoutWritesOrTheSharedPermission(bool $writes, array $denied): void
+    {
+        self::assertSame(
+            ['order_get'],
+            array_keys($this->listChangeTools(null, ApprovalMethod::PAGE, $writes, $denied))
+        );
+    }
+
+    /**
+     * @param list<string>|null $scopes
+     * @param list<string> $denied
+     * @return array<string, array<string, mixed>>
+     */
+    private function listChangeTools(
+        ?array $scopes,
+        ApprovalMethod $method,
+        bool $writes = true,
+        array $denied = []
+    ): array {
+        $change = $this->createMock(ChangeToolInterface::class);
+        $change->method('getName')->willReturn('order.update_email');
+        $change->method('getTitle')->willReturn('Change Email');
+        $change->method('getAclResource')->willReturn('Mod::order_update_email');
+        $change->method('getWriteMode')->willReturn(WriteMode::WRITE);
+        $change->method('getConfirmationRequired')->willReturn(true);
+        $change->method('getInputSchema')->willReturn([
+            'type' => 'object',
+            'properties' => ['email' => ['type' => 'string'], 'approved_change_id' => ['type' => 'integer']],
+        ]);
+        $handler = $this->makeHandler(
+            // The decision tool comes first, so its place in the registry does not matter.
+            [
+                $this->makeTool('change.decide', 'Magebit_Mcp::tool_change_apply', WriteMode::WRITE, true),
+                $this->makeTool('order.get', 'Mod::order_get'),
+                $change,
+            ],
+            allowWrites: true,
+            scopes: $scopes,
+            aclAllow: true,
+            denied: $denied
+        );
+        $token = $this->createMock(TokenInterface::class);
+        $token->method('getScopes')->willReturn($scopes);
+        $token->method('getAllowWrites')->willReturn($writes);
+        $token->method('getApprovalMethod')->willReturn($method);
+        $response = $handler->handle(
+            new Request(1, false, 'tools/list', []),
+            new AuthenticatedContext($token, $this->createMock(User::class))
+        );
+        self::assertNotNull($response->result);
+        /** @var list<array<string, mixed>> $tools */
+        $tools = $response->result['tools'];
+
+        return array_column($tools, null, 'name');
+    }
+
+    /**
+     * @param array<string, mixed> $tool
+     * @return list<int|string>
+     */
+    private function properties(array $tool): array
+    {
+        $schema = $tool['inputSchema'];
+        self::assertIsArray($schema);
+        self::assertIsArray($schema['properties']);
+
+        return array_keys($schema['properties']);
+    }
+
+    private function pageRegistry(): PageRegistry
+    {
+        $registry = $this->createMock(PageRegistry::class);
+        $registry->method('getUri')->with('change')->willReturn('ui://magebit-mcp/change-v1.html');
+
+        return $registry;
     }
 }
 

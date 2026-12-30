@@ -144,14 +144,15 @@ class RefreshTokenRotator
         $this->tokenRepository->revoke((int) $oldAccessToken->getId());
 
         // Preserve the original grant across rotation, narrowed as above. The issuer derives the granted scope
-        // from the write flag, so only the per-tool allowlist and the flag are forwarded.
+        // from the write flag, so only the per-tool allowlist, the flag and the approval method are forwarded.
         return $this->accessTokenIssuer->issue(
             oauthClientId: $oauthClientId,
             oauthClientName: $client->getName(),
             adminUserId: $oldAccessToken->getAdminUserId(),
             allowWrites: $allowWrites,
             toolNames: $toolNames,
-            parentRefreshTokenId: $storedId
+            parentRefreshTokenId: $storedId,
+            approvalMethod: $oldAccessToken->getApprovalMethod()
         );
     }
 

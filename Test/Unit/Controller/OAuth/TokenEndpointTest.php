@@ -11,6 +11,7 @@ namespace Magebit\Mcp\Test\Unit\Controller\OAuth;
 use Magebit\Mcp\Api\LoggerInterface;
 use Magebit\Mcp\Controller\OAuth\Token;
 use Magebit\Mcp\Exception\OAuthException;
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
 use Magebit\Mcp\Model\Auth\TokenHasher;
 use Magebit\Mcp\Model\Http\CorsResponder;
 use Magebit\Mcp\Model\OAuth\AccessTokenIssuer;
@@ -193,6 +194,15 @@ class TokenEndpointTest extends TestCase
         $this->token($this->codeExchange(), '', 'https://client.example/cb', 'mcp:read mcp:write', ['*'])->execute();
     }
 
+    public function testTheTokenGetsTheApprovalMethodOfTheCode(): void
+    {
+        $this->issuer->expects(self::once())->method('issue')
+            ->with(7, 'Claude', 42, false, ['sales.order.get'], null, ApprovalMethod::CHAT)
+            ->willReturn($this->pair());
+
+        $this->token($this->codeExchange(), '', approvalMethod: ApprovalMethod::CHAT)->execute();
+    }
+
     /**
      * @param string $error
      * @return void
@@ -225,6 +235,7 @@ class TokenEndpointTest extends TestCase
      * @param string $codeRedirectUri The redirect URI stored on the authorization code.
      * @param string $codeScope
      * @param array<int, string> $codeTools
+     * @param ApprovalMethod $approvalMethod
      * @return Token
      */
     private function token(
@@ -232,7 +243,8 @@ class TokenEndpointTest extends TestCase
         string $secretHash,
         string $codeRedirectUri = 'https://client.example/cb',
         string $codeScope = 'mcp:read',
-        array $codeTools = ['sales.order.get']
+        array $codeTools = ['sales.order.get'],
+        ApprovalMethod $approvalMethod = ApprovalMethod::PAGE
     ): Token {
         $request = $this->createMock(HttpRequest::class);
         $request->method('getMethod')->willReturn('POST');
@@ -260,6 +272,7 @@ class TokenEndpointTest extends TestCase
         $authCode->method('getCodeChallengeMethod')->willReturn('S256');
         $authCode->method('getScope')->willReturn($codeScope);
         $authCode->method('getGrantedTools')->willReturn($codeTools);
+        $authCode->method('getApprovalMethod')->willReturn($approvalMethod);
         $codes = $this->createMock(AuthCodeRepository::class);
         $codes->method('getByHash')->with('hash:the-code')->willReturn($authCode);
         $codes->method('markUsed')->with(5)->willReturn(true);

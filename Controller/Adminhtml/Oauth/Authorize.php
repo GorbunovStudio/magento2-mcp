@@ -10,6 +10,7 @@ namespace Magebit\Mcp\Controller\Adminhtml\Oauth;
 
 use Magebit\Mcp\Api\LoggerInterface;
 use Magebit\Mcp\Exception\OAuthException;
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
 use Magebit\Mcp\Model\OAuth\AdminAuthorizationDecision;
 use Magebit\Mcp\Model\OAuth\AdminAuthorizationGate;
 use Magebit\Mcp\Model\OAuth\AuthCodeIssuer;
@@ -276,7 +277,8 @@ class Authorize extends Action implements HttpGetActionInterface, HttpPostAction
                     PkceVerifier::METHOD_S256
                 ),
                 scope: $grant['scope'],
-                grantedTools: $grant['tools']
+                grantedTools: $grant['tools'],
+                approvalMethod: ApprovalMethod::fromValue($this->postValue('approval_method'))
             );
         } catch (OAuthException $e) {
             return $this->redirectToClient($redirectUri, [

@@ -15,6 +15,7 @@ use Magebit\Mcp\Model\Acl\AclChecker;
 use Magebit\Mcp\Model\Adminhtml\ConnectionOwnerGuard;
 use Magebit\Mcp\Model\Adminhtml\FormDataPersistence;
 use Magebit\Mcp\Model\Auth\AdminUserLookup;
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
 use Magebit\Mcp\Model\Auth\TokenGenerator;
 use Magebit\Mcp\Model\Auth\TokenHasher;
 use Magebit\Mcp\Model\Token;
@@ -250,6 +251,32 @@ class SaveTest extends TestCase
 
         $this->aclChecker->expects($this->never())->method('isAllowed');
         $this->tokenRepository->expects($this->once())->method('save')->with($token);
+
+        $this->controller->execute();
+    }
+
+    /**
+     * @return array<string, array{0: array<string, string>, 1: ApprovalMethod}>
+     */
+    public static function approvalMethods(): array
+    {
+        return [
+            'not chosen' => [[], ApprovalMethod::PAGE],
+            'chat' => [['approval_method' => 'chat'], ApprovalMethod::CHAT],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $post
+     */
+    #[DataProvider('approvalMethods')]
+    public function testSavesTheApprovalMethod(array $post, ApprovalMethod $expected): void
+    {
+        $this->primeRequest($post + ['admin_user_id' => '7', 'name' => 'My Token', 'all_resources' => '1']);
+        $this->primeAdmin(7);
+        $token = $this->createMock(Token::class);
+        $this->tokenFactory->method('create')->willReturn($token);
+        $token->expects($this->once())->method('setApprovalMethod')->with($expected);
 
         $this->controller->execute();
     }

@@ -121,6 +121,14 @@
                 <sortable>false</sortable>
             </settings>
         </column>
+        <column name="approval_method" sortOrder="55" component="Magento_Ui/js/grid/columns/select">
+            <settings>
+                <filter>select</filter>
+                <options class="Magebit\Mcp\Model\Config\Source\ApprovalMethodOptions"/>
+                <dataType>select</dataType>
+                <label translate="true">Confirm changes</label>
+            </settings>
+        </column>
         <column name="scopes_json" sortOrder="60" class="Magebit\Mcp\Ui\Component\Listing\Column\TokenScopes">
             <settings>
                 <label translate="true">Scopes</label>

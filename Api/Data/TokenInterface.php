@@ -8,6 +8,8 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Api\Data;
 
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
+
 /**
  * MCP bearer token bound to one admin user; the admin's current role is re-checked at auth time.
  */
@@ -19,6 +21,7 @@ interface TokenInterface
     public const TOKEN_HASH = 'token_hash';
     public const SCOPES_JSON = 'scopes_json';
     public const ALLOW_WRITES = 'allow_writes';
+    public const APPROVAL_METHOD = 'approval_method';
     public const LAST_USED_AT = 'last_used_at';
     public const EXPIRES_AT = 'expires_at';
     public const REVOKED_AT = 'revoked_at';
@@ -91,6 +94,17 @@ interface TokenInterface
      * @return self
      */
     public function setAllowWrites(bool $allow): self;
+
+    /**
+     * @return ApprovalMethod
+     */
+    public function getApprovalMethod(): ApprovalMethod;
+
+    /**
+     * @param ApprovalMethod $method
+     * @return self
+     */
+    public function setApprovalMethod(ApprovalMethod $method): self;
 
     /**
      * @return string|null

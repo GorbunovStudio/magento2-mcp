@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Magebit\Mcp\Model\OAuth;
 
 use Magebit\Mcp\Api\Data\OAuth\AuthCodeInterface;
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
 use Magebit\Mcp\Model\OAuth\ResourceModel\AuthCode as AuthCodeResource;
 use Magebit\Mcp\Model\Trait\ReturnsStrictTypedData;
 use Magento\Framework\Model\AbstractModel;
@@ -192,6 +193,24 @@ class AuthCode extends AbstractModel implements AuthCodeInterface
         }
         $encoded = json_encode($tools, JSON_UNESCAPED_SLASHES);
         $this->setData(self::GRANTED_TOOLS_JSON, $encoded === false ? null : $encoded);
+        return $this;
+    }
+
+    /**
+     * @return ApprovalMethod
+     */
+    public function getApprovalMethod(): ApprovalMethod
+    {
+        return ApprovalMethod::fromValue($this->getData(self::APPROVAL_METHOD));
+    }
+
+    /**
+     * @param ApprovalMethod $method
+     * @return self
+     */
+    public function setApprovalMethod(ApprovalMethod $method): self
+    {
+        $this->setData(self::APPROVAL_METHOD, $method->value);
         return $this;
     }
 

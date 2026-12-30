@@ -55,7 +55,7 @@ The controller bypasses layout and writes directly to the HTTP response. It impl
 
 ## Prompts
 
-In addition to Tools, the module ships the MCP **Prompts** primitive — a `/`-menu of pre-built workflows that surface in clients like Claude Web / Claude Desktop. Resources are intentionally not implemented (their unique value is subscriptions, which need streaming transport).
+In addition to Tools, the module ships the MCP **Prompts** primitive — a `/`-menu of pre-built workflows that surface in clients like Claude Web / Claude Desktop.
 
 **Architecture mirrors Tools:** `Api/PromptInterface` declares the contract, `Model/Prompt/PromptRegistry` is a DI-array registry validating that the di.xml key matches `getName()` (regex same as tools), and `etc/di.xml` registers each prompt under its canonical name. Satellite modules wire their own prompts the same way.
 
@@ -73,7 +73,22 @@ In addition to Tools, the module ships the MCP **Prompts** primitive — a `/`-m
 - `system.list_stores` — "Show me my stores". Calls `system.store.list`. Read-only.
 - `system.find_setting` — "Find a setting". Takes a `query` argument; maps natural-language description to a config path then calls `system.config.get`. Read-only. `system.config.get` needs `Magento_Config::config` (underlying ACL) and every declaring section's `<resource>` (contextual ACL via `Model/Config/ConfigReadAcl`, which is DI-wired to `AdminhtmlLazy`); a path no system.xml field stores, or a section without a resource, is refused in `execute()` with `ForbiddenException`.
 
-The `initialize` handler advertises both `tools` and `prompts: { listChanged: false }` in the capabilities block. The error code `-32016 PROMPT_NOT_FOUND` was added; next free is `-32017`.
+The `initialize` handler advertises `tools`, `prompts: { listChanged: false }` and `resources` in the capabilities block. The error code `-32016 PROMPT_NOT_FOUND` was added; next free is `-32017`.
+
+## Resources and pages
+
+Resources hold only the pages that clients show in the chat (MCP Apps); subscriptions are not implemented, since they need streaming transport. `Model/App/PageRegistry` is filled in `etc/di.xml` and maps a page to its file and version. `ResourcesListHandler` lists the current addresses (`ui://magebit-mcp/<page>-v<version>.html`), and `ResourcesReadHandler` returns the current page for the current and every earlier address, because clients keep the tool list. Raise `version` whenever the file changes. Reading a page needs an authenticated connection like every other call.
+
+A result that implements `Api/StructuredToolResultInterface` gets `structuredContent` (for the assistant) and `_meta` (for the page only); other tools answer with text as before.
+
+## Change flow
+
+- A change tool extends `Tool/Change/AbstractChangeTool`; `Model/Change/ChangeFlow` runs its call: `prepare()`, then `ChangePlanner`, which saves the row from one handler snapshot.
+- The approval method is on the token (`approval_method`: `page` by default, or `chat`) and is copied to the row. It is chosen at consent or in New Connection and never switched by the server.
+- **Page:** the preview and a one-time approval code go to `view/base/web/mcp/change.html` in `_meta`; the row keeps only the code's SHA-256. The page calls `change.decide` (`Tool/Change/Decide`), which always answers with a `status` and a `message`.
+- **Chat:** the result holds `preview_text`, also as a text block. The same tool with the same arguments and `approved_change_id` applies the change.
+- Both end in `Model/Change/ChangeApplier`: user, client, method, tool selection, permissions, locks, stale check, expiry, transaction. `ChangeRefusedException` carries the `ChangeStatus`.
+- `tools/list` marks change tools read-only and names the page on a page connection, and marks them destructive on a chat connection. `change.decide` is listed only on a page connection with a change tool; its permission `Magebit_Mcp::tool_change_apply` is left out of the tool pickers.
 
 ## OAuth 2.1 authorization server
 
@@ -89,9 +104,9 @@ Issued access tokens are written to `magebit_mcp_token` with `oauth_client_id` s
 **Scope catalog (`Model/OAuth/Scope`):** two scopes — `mcp:read` (read tools) and `mcp:write` (also enables write tools). Advertised in `scopes_supported` on both metadata endpoints. The OAuth `scope` parameter flows through every step:
 
 1. **Authorize endpoint** (`Controller/OAuth/Authorize.php`) — `ScopeValidator::parse` rejects unknown values; `validateAgainstClient` rejects requests that exceed the client's per-row `allowed_scopes_json` cap with `error=invalid_scope`. Missing/empty scope defaults to `mcp:read` (RFC 6749 §3.3).
-2. **Consent screen** (`view/adminhtml/templates/oauth/authorize/consent.phtml`) — renders one checkbox per requested scope, all pre-ticked; the admin can untick scopes to issue a narrower token. Submitting nothing = deny.
-3. **Auth-code → access-token exchange** (`Controller/OAuth/Token.php`) — derives `allow_writes` from `Scope::WRITE` membership in the granted scope set; `granted_scope` (varchar 255 on `magebit_mcp_token`) carries the canonical space-separated string.
-4. **Refresh** (`Model/OAuth/RefreshTokenRotator.php`) — replays `granted_scope` and `allow_writes` from the rotated access token onto the new pair, so scope persists across rotation. It refuses an inactive or locked admin with `invalid_grant` without revoking anything (the same refresh works again once the admin is reactivated or the lock has passed), then re-runs `AdminAuthorizationGate` for the token's admin and narrows the tool list to the client's current cap (a literal cap turns a wildcard grant into the cap); a refresh that would leave no tool, or whose admin the client no longer allows, is refused with `invalid_grant`. Refresh never widens a grant, and clears `allow_writes` when a literal grant is left with no write tool.
+2. **Consent screen** (`view/adminhtml/templates/oauth/authorize/consent.phtml`) — offers all tools or a selection, **Allow changes through this connection** and, under it, **Confirm changes** (the approval method). Granting no tool = deny.
+3. **Auth-code → access-token exchange** (`Controller/OAuth/Token.php`) — derives `allow_writes` from `mcp:write` in the code's scope and copies the code's `approval_method` to the token. The approval method is not part of the OAuth scope.
+4. **Refresh** (`Model/OAuth/RefreshTokenRotator.php`) — replays `allow_writes` and `approval_method` from the rotated access token onto the new pair, so both persist across rotation. It refuses an inactive or locked admin with `invalid_grant` without revoking anything (the same refresh works again once the admin is reactivated or the lock has passed), then re-runs `AdminAuthorizationGate` for the token's admin and narrows the tool list to the client's current cap (a literal cap turns a wildcard grant into the cap); a refresh that would leave no tool, or whose admin the client no longer allows, is refused with `invalid_grant`. Refresh never widens a grant, and clears `allow_writes` when a literal grant is left with no write tool.
 
 **Per-client cap:** `magebit_mcp_oauth_client.allowed_scopes_json` is the upper bound a client may request. NULL on the column (legacy rows) is interpreted as `[mcp:read]` for backwards compat — admins must explicitly tick `mcp:write` on the OAuth Clients edit form before a client can request write scope.
 
@@ -163,9 +178,11 @@ This module ships a **dedicated log channel**. Classes inside the module inject 
 
 ## Database
 
-Two tables, declared in `etc/db_schema.xml`:
-- `magebit_mcp_token` — bearer tokens (HMAC-SHA256 hash keyed by `crypt/key`, `admin_user_id` FK with `onDelete=CASCADE`, `allow_writes`, revocation + expiry timestamps). `scopes_json`: SQL NULL means every tool the role allows; any other value that is not a JSON list of tool names means no tools (`Token::getScopes()` returns `[]`). The admin form refuses a custom selection naming no tool or an unknown ACL id, and the OAuth code exchange and refresh refuse a grant without tools instead of issuing NULL.
+Tables declared in `etc/db_schema.xml`:
+- `magebit_mcp_token` — bearer tokens (HMAC-SHA256 hash keyed by `crypt/key`, `admin_user_id` FK with `onDelete=CASCADE`, `allow_writes`, `approval_method`, revocation + expiry timestamps). `scopes_json`: SQL NULL means every tool the role allows; any other value that is not a JSON list of tool names means no tools (`Token::getScopes()` returns `[]`). The admin form refuses a custom selection naming no tool or an unknown ACL id, and the OAuth code exchange and refresh refuse a grant without tools instead of issuing NULL.
 - `magebit_mcp_audit_log` — one row per `POST /mcp` (PII-redacted `arguments_json` and tool-computed `result_summary_json`, each capped at 4 KiB and stored over the cap as the valid-JSON envelope `{__truncated__, original_bytes, head}`; duration, error code). If the insert still fails, `AuditLogger` logs an error with the request id and writes the row again with both payloads replaced by `{"__dropped__": true}`. `token_id` / `admin_user_id` both nullable with `onDelete=SET NULL` so revoking/deleting a token or admin preserves the history.
+
+- `magebit_mcp_change` — pending and applied changes of the change flow. One row per requested change: `applied_at` and `cancelled_at` NULL while pending. Holds the user and connection (`admin_user_id`, `oauth_client_id` and `token_id`, set NULL on delete, with `admin_username` and `client_name` kept), the change tool, `approval_method`, `approval_code_hash` (NULL for the chat), `arguments_json` (which an approval in the chat must repeat), `entity_type`/`entity_id`, `payload_json`, `diff_json`, `before_json`, `after_json`, `acl_resources_json`, `revert_refusal` (NULL when reversible) and `reverts_change_id` for a revert. Holds personal data, so only the `Magebit_Mcp::mcp_changes` grid reads it. Expired rows that were never applied are deleted when the next change is requested; applied rows are kept.
 
 Purged by `Cron/PurgeAuditLog` per `magebit_mcp/general/retention_days` (`0` disables purging).
 

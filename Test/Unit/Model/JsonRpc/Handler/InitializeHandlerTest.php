@@ -66,6 +66,14 @@ class InitializeHandlerTest extends TestCase
         self::assertSame(ProtocolVersionValidator::LATEST, $this->protocolVersion(['protocolVersion' => '1999-01-01']));
     }
 
+    public function testDeclaresResources(): void
+    {
+        $capabilities = $this->initialize([])['capabilities'] ?? null;
+
+        self::assertIsArray($capabilities);
+        self::assertArrayHasKey('resources', $capabilities);
+    }
+
     public function testAnswersLatestWhenProtocolVersionIsMissing(): void
     {
         self::assertSame(ProtocolVersionValidator::LATEST, $this->protocolVersion([]));
@@ -76,6 +84,15 @@ class InitializeHandlerTest extends TestCase
      * @return mixed
      */
     private function protocolVersion(array $params): mixed
+    {
+        return $this->initialize($params)['protocolVersion'] ?? null;
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     * @return array<string, mixed>
+     */
+    private function initialize(array $params): array
     {
         $config = $this->createMock(ModuleConfig::class);
         $config->method('getServerName')->willReturn('magento-mcp');
@@ -90,7 +107,7 @@ class InitializeHandlerTest extends TestCase
         );
 
         self::assertNotNull($response->result);
-        return $response->result['protocolVersion'] ?? null;
+        return $response->result;
     }
 
     /**

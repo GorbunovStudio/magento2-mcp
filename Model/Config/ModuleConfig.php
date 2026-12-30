@@ -20,6 +20,7 @@ class ModuleConfig
     public const XML_PATH_SERVER_NAME = 'magebit_mcp/general/server_name';
     public const XML_PATH_ALLOW_WRITES = 'magebit_mcp/general/allow_writes';
     public const XML_PATH_MAX_BODY_KB = 'magebit_mcp/general/max_body_kb';
+    public const XML_PATH_CHANGE_LIFETIME_MINUTES = 'magebit_mcp/general/change_lifetime_minutes';
     public const XML_PATH_SERVER_TITLE = 'magebit_mcp/server_info/title';
     public const XML_PATH_SERVER_DESCRIPTION = 'magebit_mcp/server_info/description';
     public const XML_PATH_SERVER_WEBSITE_URL = 'magebit_mcp/server_info/website_url';
@@ -43,6 +44,9 @@ class ModuleConfig
     public const DEFAULT_MAX_BODY_KB = 256;
     public const MIN_MAX_BODY_KB = 64;
     public const MAX_MAX_BODY_KB = 32768;
+    public const DEFAULT_CHANGE_LIFETIME_MINUTES = 15;
+    public const MIN_CHANGE_LIFETIME_MINUTES = 1;
+    public const MAX_CHANGE_LIFETIME_MINUTES = 60;
     public const DEFAULT_RATE_LIMITING_RPM = 60;
     public const DEFAULT_OAUTH_AUTH_CODE_LIFETIME = 60;
     public const DEFAULT_OAUTH_ACCESS_TOKEN_LIFETIME = 3600;
@@ -93,6 +97,19 @@ class ModuleConfig
         $kilobytes = is_scalar($value) ? (int) $value : self::DEFAULT_MAX_BODY_KB;
 
         return min(max($kilobytes, self::MIN_MAX_BODY_KB), self::MAX_MAX_BODY_KB) * 1024;
+    }
+
+    /**
+     * How long a previewed change can be applied, in seconds.
+     *
+     * @return int
+     */
+    public function getChangeLifetimeSeconds(): int
+    {
+        $value = $this->scopeConfig->getValue(self::XML_PATH_CHANGE_LIFETIME_MINUTES);
+        $minutes = is_numeric($value) ? (int) $value : self::DEFAULT_CHANGE_LIFETIME_MINUTES;
+
+        return min(max($minutes, self::MIN_CHANGE_LIFETIME_MINUTES), self::MAX_CHANGE_LIFETIME_MINUTES) * 60;
     }
 
     /**
