@@ -138,17 +138,17 @@ class ChangeApplier
     }
 
     /**
+     * The caller has checked the access with `assertAccess()`.
+     *
      * @param AuthenticatedContext $context
      * @param array $row The pending change; read again under its locks.
      * @phpstan-param array<string, mixed> $row
-     * @param ApprovalMethod $method
      * @return void
      * @throws ChangeRefusedException
      * @throws RuntimeException When the change fails for a reason that is not the user's to fix.
      */
-    public function apply(AuthenticatedContext $context, array $row, ApprovalMethod $method): void
+    public function apply(AuthenticatedContext $context, array $row): void
     {
-        $this->assertAccess($context, $row, $method);
         $this->assertCanApprove($context, $row);
         $handler = $this->handlerPool->get($this->rowReader->string($row, 'entity_type'));
         $entityId = $this->rowReader->int($row, 'entity_id');
@@ -275,11 +275,11 @@ class ChangeApplier
     private function assertPending(array $row): void
     {
         if ($this->rowReader->stringOrNull($row, 'applied_at') !== null) {
-            throw new ChangeRefusedException(__('This change was applied.'), ChangeStatus::APPLIED);
+            throw new ChangeRefusedException(__('This was applied. The records were updated.'), ChangeStatus::APPLIED);
         }
         if ($this->rowReader->stringOrNull($row, 'cancelled_at') !== null) {
             throw new ChangeRefusedException(
-                __('This change was cancelled. Nothing was changed. %1', self::ASK_AGAIN),
+                __('This change was cancelled. Nothing was changed. If you still want it, ask for it again.'),
                 ChangeStatus::CANCELLED
             );
         }

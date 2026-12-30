@@ -13,7 +13,7 @@ Checked tasks are finished work of the first version that stays. The first versi
 
 ## 2. Check the page with the current MCP versions
 
-- [ ] 2.1 On a development branch, return a fixed page and a fixed preview from one test tool, with `resources/list`, `resources/read`, `structuredContent` and `_meta`, on the versions `2025-06-18` and `2025-03-26`. In Claude Web, ChatGPT and OpenChamber, check that the page opens, shows content from `_meta`, and can call a tool that is marked for pages only. Report the result on #37398 with the MCP version each client used, before the next sections. If a client needs `2026-07-28`, add its support to the design and to these tasks first.
+- [x] 2.1 On a development branch, return a fixed page and a fixed preview from one test tool, with `resources/list`, `resources/read`, `structuredContent` and `_meta`, on the versions `2025-06-18` and `2025-03-26`. In Claude Web, ChatGPT and OpenChamber, check that the page opens, shows content from `_meta`, and can call a tool that is marked for pages only. Report the result on #37398 with the MCP version each client used, before the next sections. If a client needs `2026-07-28`, add its support to the design and to these tasks first. Result: all three clients use `2025-06-18`, so no version is added.
 
 ## 3. Pages and tool results
 

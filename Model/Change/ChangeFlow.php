@@ -143,6 +143,9 @@ class ChangeFlow
         if ($row === null) {
             throw new ChangeRefusedException(__('Unknown change ID.'));
         }
+        $context = $this->contextProvider->get();
+        // First, because repeating the arguments cannot help with a preview that waits on the page.
+        $this->applier->assertAccess($context, $row, ApprovalMethod::CHAT);
         if ($this->rowReader->string($row, 'tool') !== $tool->getName()
             || $this->sorted($arguments) !== $this->sorted($this->rowReader->decode($row['arguments_json'] ?? null))
         ) {
@@ -150,7 +153,7 @@ class ChangeFlow
                 __('The user approved another change. Call the tool with the arguments of the preview.')
             );
         }
-        $this->applier->apply($this->contextProvider->get(), $row, ApprovalMethod::CHAT);
+        $this->applier->apply($context, $row);
 
         return StructuredToolResult::withTextCopy(
             [

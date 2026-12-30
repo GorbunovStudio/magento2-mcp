@@ -161,12 +161,12 @@ class Decide implements ToolInterface
      */
     private function decide(AuthenticatedContext $context, array $row, mixed $decision): array
     {
-        if ($decision === self::APPLY) {
-            $this->applier->apply($context, $row, ApprovalMethod::PAGE);
-
-            return [ChangeStatus::APPLIED, (string) __('Done. The change was applied.')];
-        }
         $this->applier->assertAccess($context, $row, ApprovalMethod::PAGE);
+        if ($decision === self::APPLY) {
+            $this->applier->apply($context, $row);
+
+            return [ChangeStatus::APPLIED, (string) __('Done. The records were updated.')];
+        }
         if ($decision === self::CANCEL) {
             $this->cancel($row);
             // Read again: an approval that ran at the same time wins, and the page must say so.

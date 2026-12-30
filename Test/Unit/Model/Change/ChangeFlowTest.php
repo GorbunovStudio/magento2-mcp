@@ -225,6 +225,11 @@ class ChangeFlowTest extends ChangeToolTestCase
             'other arguments' => [['email' => 'x@example.com'], [], 'another change'],
             'another tool' => [[], ['tool' => 'customer.update_email'], 'another change'],
             'saved for the page' => [[], ['approval_method' => 'page'], 'another approval method'],
+            'saved for the page, other arguments' => [
+                ['email' => 'x@example.com'],
+                ['approval_method' => 'page'],
+                'another approval method',
+            ],
         ];
     }
 

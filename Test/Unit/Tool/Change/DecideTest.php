@@ -162,7 +162,7 @@ class DecideTest extends ChangeToolTestCase
         $this->handler->method('snapshot')->willReturn(['email' => 'other@example.com']);
 
         $this->assertDecision('outdated', 'changed since the preview', 'apply');
-        $this->assertDecision('cancelled', 'Ask for the change again', 'status');
+        $this->assertDecision('cancelled', 'If you still want it, ask for it again', 'status');
     }
 
     public function testADeletedRecordIsOutdated(): void

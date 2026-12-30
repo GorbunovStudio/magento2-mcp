@@ -37,7 +37,9 @@ class ChangeApplierTest extends ChangeToolTestCase
 
     private function apply(int $changeId): void
     {
-        $this->applier()->apply($this->contextProvider->get(), $this->rows[$changeId], ApprovalMethod::PAGE);
+        $applier = $this->applier();
+        $applier->assertAccess($this->contextProvider->get(), $this->rows[$changeId], ApprovalMethod::PAGE);
+        $applier->apply($this->contextProvider->get(), $this->rows[$changeId]);
     }
 
     private function assertRefused(int $changeId = 10): void
