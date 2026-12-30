@@ -67,16 +67,21 @@
 <script>
 // Emails and names come from customers: show every value with textContent, never as HTML.
 const LISTED_RECORDS = 5;
+// Longer than the store waits for records that are in use.
+const REPLY_TIMEOUT = 60000;
 const UNCONFIRMED = "The store did not confirm the change. Check the record before trying again.";
 const $ = (id) => document.getElementById(id);
 const pending = new Map();
 let nextId = 1, approvalCode = null, changeId = null;
 
 function post(message) { window.parent.postMessage({ jsonrpc: "2.0", ...message }, "*"); }
-function request(method, params) {
+function request(method, params, timeout = 0) {
   const id = nextId++;
   post({ id, method, params });
-  return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+  return new Promise((resolve, reject) => {
+    const timer = timeout && setTimeout(() => { pending.delete(id); reject(new Error()); }, timeout);
+    pending.set(id, { resolve, reject, timer });
+  });
 }
 
 function applyHostContext(context) {
@@ -104,7 +109,7 @@ function textOf(result) {
 async function decide(decision) {
   const result = await request("tools/call", {
     name: "change_decide", arguments: { approval_code: approvalCode, decision },
-  });
+  }, REPLY_TIMEOUT);
   const state = result?.structuredContent;
   if (typeof state?.status !== "string" || typeof state.message !== "string") throw new Error(textOf(result));
   return state;
@@ -194,6 +199,7 @@ window.addEventListener("message", ({ source, data }) => {
   if (data.method === undefined) {
     const waiting = pending.get(data.id);
     pending.delete(data.id);
+    clearTimeout(waiting?.timer);
     if (data.error) waiting?.reject(new Error(data.error.message));
     else waiting?.resolve(data.result);
   } else if (data.method === "ui/notifications/tool-result") {

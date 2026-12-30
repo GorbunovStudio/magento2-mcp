@@ -139,7 +139,7 @@ The page calls it with `approval_code` and `decision`: `apply`, `cancel` or `sta
 
 | Outcome | Status | Show buttons |
 | --- | --- | --- |
-| Pending and still eligible on a status check | `waiting` | Yes |
+| Pending, not outdated and still eligible on a status check | `waiting` | Yes |
 | Applied or already applied | `applied` | No |
 | Cancelled or already cancelled | `cancelled` | No |
 | Expired, including while waiting for locks | `expired` | No |
@@ -147,6 +147,8 @@ The page calls it with `approval_code` and `decision`: `apply`, `cancel` or `sta
 | Wrong user, connection or method; missing permission, disabled or unselected change tool | `refused` | No |
 | Unknown code or missing change row | `unknown` | No |
 | Busy record, Magento validation or duplicate-email rejection, or unexpected apply failure after rollback | `failed` | Yes, while pending |
+
+A status check compares the snapshot and looks for another applied undo as an apply does, but without the named locks and the transaction; the apply checks again under them. When it finds a difference it reads the row once more, because an apply that ran meanwhile changes the records itself.
 
 For `failed`, show the retry message for a busy record, the reasons for a Magento rejection and a generic message for an unexpected failure. No failure state needs persisting: a later `status` reads the saved change. A refusal before the tool executes follows the existing JSON-RPC path (see Pages).
 
@@ -213,7 +215,7 @@ The first version let a connection without changes allowed preview a change. A t
 - `Model/App/PageRegistry`, filled through `di.xml`, maps a page to its file and its addresses: the current one and all earlier ones. `ResourcesListHandler` (`resources/list`) returns the current addresses, and `ResourcesReadHandler` (`resources/read`) serves any of them. `InitializeHandler` declares `resources`.
 - The approval page is one self-contained HTML file, `view/base/web/mcp/change.html`, at `ui://magebit-mcp/change-v1.html`, with the media type `text/html;profile=mcp-app`. It loads nothing from the network. A change of the page raises the number, and the earlier address stays in the list.
 - It shows the preview with `textContent` only, never as HTML, since emails and names come from customers.
-- Ask `change.decide` for `status` on opening and once after an apply or cancel with no usable result. Keep the buttons hidden until a result permits them. Never repeat the decision automatically.
+- Ask `change.decide` for `status` on opening and once after an apply or cancel with no usable result. No reply within 60 seconds counts as no usable result, and a later reply is ignored. Keep the buttons hidden until a result permits them. Never repeat the decision automatically.
 - Write, permission or rate checks may return a JSON-RPC error before the tool runs. If the status check also gives no usable result, show the error message the client supplied, or "The store did not confirm the change. Check the record before trying again." Show no buttons and claim no outcome.
 - After a decision it sends the outcome to the assistant with `ui/update-model-context` where the client supports it. The assistant may still learn of it only by reading the record.
 - It accepts the answer of `change.decide` from `structuredContent`, which is where the tested clients put it.

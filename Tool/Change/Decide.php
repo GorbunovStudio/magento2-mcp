@@ -170,6 +170,7 @@ class Decide implements ToolInterface
             $row = $this->resource->fetch($changeId) ?? $row;
         }
         $this->applier->assertCanApprove($context, $row);
+        $this->applier->assertCurrent($row);
 
         return [ChangeStatus::WAITING, (string) __('This change waits for your approval.')];
     }

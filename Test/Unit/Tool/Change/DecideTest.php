@@ -112,6 +112,7 @@ class DecideTest extends ChangeToolTestCase
     public function testReportsTheState(array $overrides, string $status): void
     {
         $this->rows[10] = $this->row($overrides);
+        $this->handler->method('snapshot')->willReturn(['email' => 'a@example.com']);
         $this->handler->expects(self::never())->method('apply');
 
         self::assertSame($status, $this->decide('status')->getStructuredContent()['status']);
@@ -134,6 +135,7 @@ class DecideTest extends ChangeToolTestCase
 
     public function testNeedsTheChangeToolButNotItselfInTheToolSelection(): void
     {
+        $this->handler->method('snapshot')->willReturn(['email' => 'a@example.com']);
         $this->scopes = ['order.update_email'];
         self::assertSame('waiting', $this->decide('status')->getStructuredContent()['status']);
 
@@ -161,6 +163,27 @@ class DecideTest extends ChangeToolTestCase
         $this->handler->method('snapshot')->willReturn(['email' => 'other@example.com']);
 
         $this->assertDecision('outdated', 'changed since the preview', 'apply');
+        $this->assertDecision('outdated', 'changed since the preview', 'status');
+    }
+
+    public function testAnUndoIsOutdatedAfterAnotherUndo(): void
+    {
+        $this->rows[9] = $this->row(['change_id' => 9, 'applied_at' => self::NOW]);
+        $this->rows[10] = $this->row(['reverts_change_id' => 9]);
+        $this->handler->method('snapshot')->willReturn(['email' => 'a@example.com']);
+        $this->resource->method('findAppliedRevertId')->with(9, 10)->willReturn(11);
+
+        $this->assertDecision('outdated', 'already undone by change #11', 'status');
+    }
+
+    public function testAStatusCheckDuringTheApplyReportsTheAppliedChange(): void
+    {
+        $this->handler->method('snapshot')->willReturnCallback(function (): array {
+            $this->rows[10]['applied_at'] = self::NOW;
+            return ['email' => 'new@example.com'];
+        });
+
+        $this->assertDecision('applied', 'was applied', 'status');
     }
 
     public function testBusyRecordsCanBeRetried(): void
