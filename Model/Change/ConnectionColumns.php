@@ -31,7 +31,7 @@ class ConnectionColumns
     /**
      * @return array
      * @phpstan-return array{admin_user_id: int, admin_username: string, oauth_client_id: int|null,
-     *     client_name: string|null, token_id: int|null}
+     *     client_name: string|null, token_id: int|null, approval_method: string}
      * @throws LocalizedException
      */
     public function get(): array
@@ -55,6 +55,7 @@ class ConnectionColumns
             'oauth_client_id' => $clientId,
             'client_name' => $clientName,
             'token_id' => $context->token->getId(),
+            'approval_method' => $context->token->getApprovalMethod()->value,
         ];
     }
 }

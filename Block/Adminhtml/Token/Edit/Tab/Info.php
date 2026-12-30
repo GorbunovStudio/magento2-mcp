@@ -9,6 +9,8 @@ declare(strict_types=1);
 namespace Magebit\Mcp\Block\Adminhtml\Token\Edit\Tab;
 
 use Magebit\Mcp\Model\Adminhtml\FormDataPersistence;
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
+use Magebit\Mcp\Model\Config\Source\ApprovalMethodOptions;
 use Magebit\Mcp\Ui\Component\Form\AdminUser\Options as AdminUserOptions;
 use Magento\Backend\Block\Template\Context;
 use Magento\Backend\Block\Widget\Form\Generic;
@@ -17,8 +19,8 @@ use Magento\Framework\Data\FormFactory;
 use Magento\Framework\Registry;
 
 /**
- * "Token Info" tab — admin user, name, expires_at, allow_writes. Re-renders the
- * last-submitted values on a server-side validation bounce.
+ * "Token Info" tab — admin user, name, expires_at, allow_writes, approval_method. Re-renders
+ * the last-submitted values on a server-side validation bounce.
  */
 class Info extends Generic implements TabInterface
 {
@@ -28,6 +30,7 @@ class Info extends Generic implements TabInterface
      * @param FormFactory $formFactory
      * @param AdminUserOptions $adminUserOptions
      * @param FormDataPersistence $formDataPersistence
+     * @param ApprovalMethodOptions $approvalMethodOptions
      * @param array $data
      * @phpstan-param array<string, mixed> $data
      */
@@ -37,6 +40,7 @@ class Info extends Generic implements TabInterface
         FormFactory $formFactory,
         private readonly AdminUserOptions $adminUserOptions,
         private readonly FormDataPersistence $formDataPersistence,
+        private readonly ApprovalMethodOptions $approvalMethodOptions,
         array $data = []
     ) {
         parent::__construct($context, $registry, $formFactory, $data);
@@ -127,6 +131,14 @@ class Info extends Generic implements TabInterface
             ),
         ]);
 
+        $fieldset->addField('approval_method', 'select', [
+            'name' => 'approval_method',
+            'label' => __('Confirm changes'),
+            'title' => __('Confirm changes'),
+            'values' => $this->approvalMethodOptions->toChoiceArray(),
+            'note' => ApprovalMethodOptions::getNote(),
+        ]);
+
         $form->setValues($this->getRestoredValues());
         $this->setForm($form);
         return parent::_prepareForm();
@@ -142,6 +154,7 @@ class Info extends Generic implements TabInterface
             'name' => '',
             'expires_at' => '',
             'allow_writes' => '1',
+            'approval_method' => ApprovalMethod::PAGE->value,
         ];
 
         $restored = $this->formDataPersistence->get();
@@ -162,6 +175,7 @@ class Info extends Generic implements TabInterface
             'allow_writes' => isset($restored['allow_writes']) && is_scalar($restored['allow_writes'])
                 ? (string) (int) (bool) $restored['allow_writes']
                 : '1',
+            'approval_method' => ApprovalMethod::fromValue($restored['approval_method'] ?? null)->value,
         ]);
     }
 }

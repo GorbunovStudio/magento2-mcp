@@ -7,6 +7,7 @@
             "token_hash": true,
             "scopes_json": true,
             "allow_writes": true,
+            "approval_method": true,
             "last_used_at": true,
             "expires_at": true,
             "revoked_at": true,
@@ -93,6 +94,7 @@
             "code_challenge_method": true,
             "scope": true,
             "granted_tools_json": true,
+            "approval_method": true,
             "expires_at": true,
             "used_at": true,
             "created_at": true
@@ -154,9 +156,12 @@
             "client_name": true,
             "token_id": true,
             "tool": true,
+            "approval_method": true,
+            "approval_code_hash": true,
             "entity_type": true,
             "entity_id": true,
             "payload_json": true,
+            "arguments_json": true,
             "diff_json": true,
             "before_json": true,
             "after_json": true,
@@ -165,7 +170,8 @@
             "reverts_change_id": true,
             "created_at": true,
             "expires_at": true,
-            "applied_at": true
+            "applied_at": true,
+            "cancelled_at": true
         },
         "index": {
             "MAGEBIT_MCP_CHANGE_APPLIED_AT": true,
@@ -174,6 +180,7 @@
         },
         "constraint": {
             "PRIMARY": true,
+            "MAGEBIT_MCP_CHANGE_APPROVAL_CODE_HASH": true,
             "MAGEBIT_MCP_CHANGE_ADMIN_USER_ID_ADMIN_USER_USER_ID": true,
             "MAGEBIT_MCP_CHANGE_OAUTH_CLIENT_ID_MAGEBIT_MCP_OAUTH_CLIENT_ID": true,
             "MAGEBIT_MCP_CHANGE_TOKEN_ID_MAGEBIT_MCP_TOKEN_ID": true

@@ -251,7 +251,8 @@ class Token implements
             oauthClientName: $client->getName(),
             adminUserId: $authCode->getAdminUserId(),
             allowWrites: $allowWrites,
-            toolNames: $toolNamesForIssue
+            toolNames: $toolNamesForIssue,
+            approvalMethod: $authCode->getApprovalMethod()
         );
 
         return $this->emitTokenResponse($pair, $pair->grantedScope);

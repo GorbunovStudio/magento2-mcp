@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Test\Unit\Model\OAuth;
 
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
 use Magebit\Mcp\Model\Auth\TokenGenerator;
 use Magebit\Mcp\Model\Auth\TokenHasher;
 use Magebit\Mcp\Model\Config\ModuleConfig;
@@ -29,6 +30,7 @@ class AuthCodeIssuerTest extends TestCase
         $authCode->expects(self::once())->method('setCodeChallenge')->with('challenge-xyz');
         $authCode->expects(self::once())->method('setCodeChallengeMethod')->with('S256');
         $authCode->expects(self::once())->method('setScope')->with('mcp');
+        $authCode->expects(self::once())->method('setApprovalMethod')->with(ApprovalMethod::PAGE);
         $authCode->expects(self::once())->method('setExpiresAt')->with(self::callback(
             static fn ($v) => is_string($v) && abs(strtotime($v . ' UTC') - (time() + 60)) < 5
         ));
@@ -54,10 +56,11 @@ class AuthCodeIssuerTest extends TestCase
         self::assertSame('plaintext-code', $code);
     }
 
-    public function testIssueAcceptsNullScope(): void
+    public function testIssueAcceptsNullScopeAndTheChatMethod(): void
     {
         $authCode = $this->createMock(AuthCode::class);
         $authCode->expects(self::once())->method('setScope')->with(null);
+        $authCode->expects(self::once())->method('setApprovalMethod')->with(ApprovalMethod::CHAT);
 
         $factory = $this->createMock(AuthCodeFactory::class);
         $factory->method('create')->willReturn($authCode);
@@ -70,7 +73,7 @@ class AuthCodeIssuerTest extends TestCase
         $config->method('getOAuthAuthCodeLifetime')->willReturn(60);
 
         $issuer = new AuthCodeIssuer($factory, $repo, $generator, $hasher, $config);
-        $issuer->issue(1, 1, 'https://x/cb', 'c', 'S256', null);
+        $issuer->issue(1, 1, 'https://x/cb', 'c', 'S256', null, approvalMethod: ApprovalMethod::CHAT);
     }
 
     public function testIssueRespectsConfiguredLifetime(): void

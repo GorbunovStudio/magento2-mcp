@@ -12,6 +12,7 @@ use Magebit\Mcp\Api\ContextualAclAwareInterface;
 use Magebit\Mcp\Api\Data\AuditEntryInterface;
 use Magebit\Mcp\Api\LoggerInterface;
 use Magebit\Mcp\Api\RateLimiterInterface;
+use Magebit\Mcp\Api\StructuredToolResultInterface;
 use Magebit\Mcp\Api\ToolInterface;
 use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Api\UnderlyingAclAwareInterface;
@@ -34,6 +35,7 @@ use Magebit\Mcp\Model\Tool\ToolAvailability;
 use Magebit\Mcp\Model\Tool\WriteMode;
 use Magebit\Mcp\Model\Validator\ArgumentCoercer;
 use Magebit\Mcp\Model\Validator\JsonSchemaValidator;
+use Magebit\Mcp\Tool\Change\Decide;
 use Magento\Framework\Event\ManagerInterface as EventManager;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\NoSuchEntityException;
@@ -45,7 +47,7 @@ use Throwable;
  *
  * Order:
  *   1. Resolve params + tool from registry; a disabled or unavailable tool answers like an unregistered one.
- *   2. Token scope narrows allowed tools.
+ *   2. Token scope narrows allowed tools; `change.decide` checks the scope for the tool of the change instead.
  *   3. ACL — admin role + optional underlying-Magento and argument-derived contextual ACLs.
  *   4. Write gate (WRITE tools require both server config and token flag).
  *   5. Input schema validation.
@@ -181,6 +183,9 @@ class ToolsCallHandler implements HandlerInterface
      */
     private function checkTokenScope(Request $request, AuthenticatedContext $context, ToolInterface $tool): ?Response
     {
+        if ($tool->getName() === Decide::TOOL_NAME) {
+            return null;
+        }
         $scopes = $context->token->getScopes();
         if ($scopes !== null && !in_array($tool->getName(), $scopes, true)) {
             return $this->fail($request, ErrorCode::FORBIDDEN, 'Token scope does not include this tool.');
@@ -424,10 +429,18 @@ class ToolsCallHandler implements HandlerInterface
             $this->auditContext->responseStatus = AuditEntryInterface::STATUS_ERROR;
         }
 
-        return Response::success($request->id, [
+        $payload = [
             'content' => $result->getContent(),
             'isError' => $result->isError(),
-        ]);
+        ];
+        if ($result instanceof StructuredToolResultInterface) {
+            $payload['structuredContent'] = $result->getStructuredContent();
+            if ($result->getMeta() !== []) {
+                $payload['_meta'] = $result->getMeta();
+            }
+        }
+
+        return Response::success($request->id, $payload);
     }
 
     /**

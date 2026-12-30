@@ -11,15 +11,12 @@ namespace Magebit\Mcp\Test\Unit\Tool\Change;
 use Magebit\Mcp\Api\AppliedChangeResolverInterface;
 use Magebit\Mcp\Api\ChangeHandlerInterface;
 use Magebit\Mcp\Api\Data\ChangeActor;
-use Magebit\Mcp\Api\Data\TokenInterface;
 use Magebit\Mcp\Exception\ChangeRefusedException;
-use Magebit\Mcp\Exception\ForbiddenException;
-use Magebit\Mcp\Model\Auth\AuthenticatedContext;
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
 use Magebit\Mcp\Model\Change\ChangeHandlerPool;
 use Magebit\Mcp\Model\Change\ChangeRowReader;
+use Magebit\Mcp\Model\Change\ChangeStatus;
 use Magebit\Mcp\Model\ResourceModel\Change as ChangeResource;
-use Magebit\Mcp\Model\Tool\WriteMode;
-use Magebit\Mcp\Tool\Change\Apply;
 use Magento\Framework\Exception\AlreadyExistsException;
 use Magento\Framework\Exception\InputException;
 use Magento\Framework\Exception\LocalizedException;
@@ -29,141 +26,118 @@ use Magento\Framework\Phrase;
 use Magento\Framework\Stdlib\DateTime\DateTime;
 use Magento\Framework\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\MockObject\MockObject;
 use RuntimeException;
 
-class ApplyTest extends ChangeToolTestCase
+class ChangeApplierTest extends ChangeToolTestCase
 {
-    private MockObject&LockManagerInterface $lockManager;
-
     protected function setUp(): void
     {
         parent::setUp();
-        $this->lockManager = $this->createMock(LockManagerInterface::class);
-        $this->lockManager->method('lock')->willReturn(true);
         $this->handler->method('getLockNames')->willReturn(['order_update_2', 'order_update_1']);
         $this->rows[10] = $this->row();
     }
 
-    private function tool(): Apply
+    private function apply(int $changeId, ApprovalMethod $method = ApprovalMethod::PAGE): void
     {
-        return new Apply(
-            $this->contextProvider,
-            $this->pool,
-            $this->resource,
-            $this->rowReader,
-            $this->lockManager,
-            $this->dateTime,
-            $this->disabledTools
-        );
+        $this->applier()->apply($this->contextProvider->get(), $this->rows[$changeId], $method);
     }
 
-    public function testMetadata(): void
+    private function assertRefused(ChangeStatus $status, int $changeId = 10): ChangeRefusedException
     {
-        $tool = $this->tool();
-
-        self::assertSame('change.apply', $tool->getName());
-        self::assertSame(WriteMode::WRITE, $tool->getWriteMode());
-        self::assertTrue($tool->getConfirmationRequired());
-        self::assertSame('Magebit_Mcp::tool_change_apply', $tool->getAclResource());
-    }
-
-    public function testContextualResourcesOfKnownUnknownAndMalformedIds(): void
-    {
-        self::assertSame(['Magento_Sales::actions_view'], $this->tool()->getContextualAclResources(['change_id' => 10]));
-        self::assertSame([], $this->tool()->getContextualAclResources(['change_id' => 99]));
-        self::assertSame([], $this->tool()->getContextualAclResources(['change_id' => 'x']));
-        self::assertSame([], $this->tool()->getContextualAclResources([]));
+        try {
+            $this->apply($changeId);
+        } catch (ChangeRefusedException $e) {
+            self::assertSame($status, $e->status);
+            return $e;
+        }
+        self::fail('Expected a refusal.');
     }
 
     /**
-     * @return array<string, array{0: array<string, mixed>, 1: class-string<\Throwable>}>
+     * @return array<string, array{0: array<string, mixed>, 1: ChangeStatus}>
      */
     public static function earlyRefusals(): array
     {
         return [
-            'another user' => [['admin_user_id' => 6], ForbiddenException::class],
-            'another client' => [['oauth_client_id' => 4], ForbiddenException::class],
-            'another token without a client' => [['oauth_client_id' => null, 'token_id' => 8], ForbiddenException::class],
-            'expired' => [['expires_at' => '2026-12-16 09:59:59'], ChangeRefusedException::class],
-            'applied' => [['applied_at' => '2026-12-16 09:50:00'], ChangeRefusedException::class],
+            'another user' => [['admin_user_id' => 6], ChangeStatus::REFUSED],
+            'another client' => [['oauth_client_id' => 4], ChangeStatus::REFUSED],
+            'another token without a client' => [['oauth_client_id' => null, 'token_id' => 8], ChangeStatus::REFUSED],
+            'chat approval of the change' => [['approval_method' => 'chat'], ChangeStatus::REFUSED],
+            'expired' => [['expires_at' => '2026-12-16 09:59:59'], ChangeStatus::EXPIRED],
+            'cancelled' => [['cancelled_at' => '2026-12-16 09:50:00'], ChangeStatus::CANCELLED],
+            'applied' => [['applied_at' => '2026-12-16 09:50:00'], ChangeStatus::APPLIED],
         ];
     }
 
     /**
      * @param array<string, mixed> $overrides
-     * @param class-string<\Throwable> $exception
+     * @param ChangeStatus $status
      */
     #[DataProvider('earlyRefusals')]
-    public function testRefusesBeforeTakingLocks(array $overrides, string $exception): void
+    public function testRefusesBeforeTakingLocks(array $overrides, ChangeStatus $status): void
     {
         $this->rows[10] = $this->row($overrides);
         $this->lockManager->expects(self::never())->method('lock');
         $this->handler->expects(self::never())->method('apply');
 
-        $this->expectException($exception);
-        $this->tool()->execute(['change_id' => 10]);
+        $this->assertRefused($status);
     }
 
-    public function testRefusesUnknownChange(): void
+    public function testRefusesAChatConnection(): void
     {
-        $this->expectException(ChangeRefusedException::class);
-        $this->tool()->execute(['change_id' => 99]);
+        $this->method = ApprovalMethod::CHAT;
+
+        $this->assertRefused(ChangeStatus::REFUSED);
     }
 
-    public function testRefusesWhenThePreviewToolIsOutsideTheToolSelection(): void
+    public function testRefusesWhenTheRoleLostAPermissionTheChangeNeeds(): void
     {
-        $token = $this->createMock(TokenInterface::class);
-        $token->method('getOAuthClientId')->willReturn(3);
-        $token->method('getScopes')->willReturn(['change.apply']);
-        $this->contextProvider->set(new AuthenticatedContext(
-            $token,
-            $this->contextProvider->get()->adminUser
-        ));
+        $this->deniedResources = ['Magento_Sales::actions_view'];
+        $this->lockManager->expects(self::never())->method('lock');
 
-        $this->expectException(ForbiddenException::class);
-        $this->tool()->execute(['change_id' => 10]);
+        self::assertStringContainsString(
+            'Magento_Sales::actions_view',
+            $this->assertRefused(ChangeStatus::REFUSED)->getMessage()
+        );
     }
 
-    public function testRevertRefusedWhenTheOriginalPreviewToolIsOutsideTheToolSelection(): void
+    public function testRefusesWhenTheChangeToolIsOutsideTheToolSelection(): void
     {
-        $token = $this->createMock(TokenInterface::class);
-        $token->method('getOAuthClientId')->willReturn(3);
-        $token->method('getScopes')->willReturn(['change.apply', 'change.revert_preview']);
-        $this->contextProvider->set(new AuthenticatedContext(
-            $token,
-            $this->contextProvider->get()->adminUser
-        ));
-        $this->rows[11] = $this->row(['change_id' => 11, 'tool' => 'change.revert_preview', 'reverts_change_id' => 10]);
+        $this->scopes = ['change.decide'];
 
-        $this->expectException(ForbiddenException::class);
-        $this->tool()->execute(['change_id' => 11]);
+        $this->assertRefused(ChangeStatus::REFUSED);
     }
 
-    public function testRefusesWhenThePreviewToolWasTurnedOffAfterThePreview(): void
+    public function testRevertRefusedWhenTheOriginalToolIsOutsideTheToolSelection(): void
+    {
+        $this->scopes = ['change.revert'];
+        $this->rows[11] = $this->row(['change_id' => 11, 'tool' => 'change.revert', 'reverts_change_id' => 10]);
+
+        $this->assertRefused(ChangeStatus::REFUSED, 11);
+    }
+
+    public function testRefusesWhenTheChangeToolWasTurnedOffAfterThePreview(): void
     {
         $this->disabledTools->method('isDisabled')->willReturnCallback(
-            static fn (string $tool): bool => $tool === 'support.order_email.preview'
+            static fn (string $tool): bool => $tool === 'order.update_email'
         );
         $this->handler->expects(self::never())->method('apply');
 
-        $this->expectException(ForbiddenException::class);
-        $this->tool()->execute(['change_id' => 10]);
+        $this->assertRefused(ChangeStatus::REFUSED, 10);
     }
 
-    public function testRevertRefusedWhenTheOriginalPreviewToolWasTurnedOff(): void
+    public function testRevertRefusedWhenTheOriginalToolWasTurnedOff(): void
     {
-        $this->rows[11] = $this->row(['change_id' => 11, 'tool' => 'change.revert_preview', 'reverts_change_id' => 10]);
+        $this->rows[11] = $this->row(['change_id' => 11, 'tool' => 'change.revert', 'reverts_change_id' => 10]);
         $this->disabledTools->method('isDisabled')->willReturnCallback(
             fn (string $tool): bool => $tool === $this->rows[10]['tool']
         );
         $this->handler->expects(self::never())->method('restore');
 
-        $this->expectException(ForbiddenException::class);
-        $this->tool()->execute(['change_id' => 11]);
+        $this->assertRefused(ChangeStatus::REFUSED, 11);
     }
 
-    public function testStoresAndReturnsTheChangesAsTheHandlerResolvesThemAfterTheApply(): void
+    public function testStoresTheChangesAsTheHandlerResolvesThemAfterTheApply(): void
     {
         $handler = $this->createMockForIntersectionOfInterfaces([
             ChangeHandlerInterface::class,
@@ -179,9 +153,7 @@ class ApplyTest extends ChangeToolTestCase
         $resolved = '[{"record":"Customer 77","field":"email","old":null,"new":"x"}]';
         $this->resource->expects(self::once())->method('markApplied')->with(10, '{"id":77}', self::NOW, $resolved);
 
-        $result = $this->tool()->execute(['change_id' => 10]);
-
-        self::assertSame('Customer 77', $this->decodeResult($result)['changes'][0]['record']);
+        $this->apply(10);
     }
 
     public function testAppliesAndRecordsTheChange(): void
@@ -208,13 +180,8 @@ class ApplyTest extends ChangeToolTestCase
             }
         );
 
-        $result = $this->tool()->execute(['change_id' => 10]);
+        $this->apply(10);
 
-        $data = $this->decodeResult($result);
-        self::assertSame(10, $data['change_id']);
-        self::assertTrue($data['reversible']);
-        self::assertSame('new@example.com', $data['changes'][0]['new']);
-        self::assertSame(['change_id' => 10, 'entity_type' => 'order_email', 'entity_id' => 42], $result->getAuditSummary());
         // Locks are taken in the handler's order and released in reverse.
         self::assertSame(['order_update_1', 'order_update_2'], $unlocked);
     }
@@ -225,7 +192,7 @@ class ApplyTest extends ChangeToolTestCase
         $this->handler->method('snapshot')->willReturn(['email' => 'a@example.com']);
         $this->handler->expects(self::once())->method('apply');
 
-        $this->tool()->execute(['change_id' => 10]);
+        $this->apply(10);
     }
 
     public function testRefusesAStaleSnapshotAndChangesNothing(): void
@@ -234,9 +201,7 @@ class ApplyTest extends ChangeToolTestCase
         $this->handler->expects(self::never())->method('apply');
         $this->db->expects(self::once())->method('rollBack');
 
-        $this->expectException(ChangeRefusedException::class);
-        $this->expectExceptionMessage('changed since the preview');
-        $this->tool()->execute(['change_id' => 10]);
+        $this->assertRefused(ChangeStatus::OUTDATED);
     }
 
     public function testRefusesARowAppliedWhileWaitingForTheLocks(): void
@@ -250,8 +215,8 @@ class ApplyTest extends ChangeToolTestCase
         $this->handler->expects(self::never())->method('apply');
         $this->db->expects(self::once())->method('rollBack');
 
-        $this->expectExceptionMessage('already applied');
-        $this->tool()->execute(['change_id' => 10]);
+        $this->expectExceptionMessage('was applied');
+        $this->apply(10);
     }
 
     public function testRefusesARowDeletedWhileWaitingForTheLocks(): void
@@ -264,7 +229,7 @@ class ApplyTest extends ChangeToolTestCase
         $this->rowReader = new ChangeRowReader($this->resource);
 
         $this->expectException(ChangeRefusedException::class);
-        $this->tool()->execute(['change_id' => 10]);
+        $this->apply(10);
     }
 
     /**
@@ -290,7 +255,7 @@ class ApplyTest extends ChangeToolTestCase
         $this->resource->expects(self::never())->method('markApplied');
 
         $this->expectExceptionMessage('expired');
-        $this->tool()->execute(['change_id' => 10]);
+        $this->apply(10);
     }
 
     public function testRefusesALockTimeoutAndLeavesTheRowPending(): void
@@ -300,9 +265,7 @@ class ApplyTest extends ChangeToolTestCase
         $this->db->expects(self::never())->method('beginTransaction');
         $this->resource->expects(self::never())->method('markApplied');
 
-        $this->expectException(ChangeRefusedException::class);
-        $this->expectExceptionMessage('busy');
-        $this->tool()->execute(['change_id' => 10]);
+        self::assertStringContainsString('busy', $this->assertRefused(ChangeStatus::FAILED)->getMessage());
     }
 
     public function testRollsBackAHandlerFailureAndReleasesTheLocks(): void
@@ -315,7 +278,62 @@ class ApplyTest extends ChangeToolTestCase
         $this->lockManager->expects(self::exactly(2))->method('unlock');
 
         $this->expectException(RuntimeException::class);
-        $this->tool()->execute(['change_id' => 10]);
+        $this->apply(10);
+    }
+
+    public function testRollsBackTheTransactionsAHandlerLeftOpen(): void
+    {
+        // A transaction of the caller is open already and must stay open.
+        $this->transactionLevel = 1;
+        $cause = new RuntimeException('boom');
+        $this->handler->method('snapshot')->willReturn(['email' => 'a@example.com']);
+        $this->handler->method('apply')->willReturnCallback(function () use ($cause): void {
+            $this->db->beginTransaction();
+            throw $cause;
+        });
+
+        try {
+            $this->apply(10);
+            self::fail('Expected a failure.');
+        } catch (RuntimeException $e) {
+            self::assertSame($cause, $e->getPrevious());
+        }
+        self::assertSame(1, $this->transactionLevel);
+    }
+
+    public function testAFailedRollbackIsLoggedAndKeepsTheOriginalError(): void
+    {
+        $this->rollbackFailure = new RuntimeException('connection lost');
+        $cause = new RuntimeException('boom');
+        $this->handler->method('snapshot')->willReturn(['email' => 'a@example.com']);
+        $this->handler->method('apply')->willThrowException($cause);
+        $this->logger->expects(self::once())->method('error');
+
+        try {
+            $this->apply(10);
+            self::fail('Expected a failure.');
+        } catch (RuntimeException $e) {
+            self::assertSame($cause, $e->getPrevious());
+        }
+    }
+
+    public function testALockThatCannotBeReleasedDoesNotHideTheAppliedChange(): void
+    {
+        $this->handler->method('snapshot')->willReturn(['email' => 'a@example.com']);
+        $this->db->expects(self::once())->method('commit');
+        $released = [];
+        $this->lockManager->method('unlock')->willReturnCallback(static function (string $name) use (&$released): bool {
+            if ($name === 'order_update_1') {
+                throw new RuntimeException('no connection');
+            }
+            $released[] = $name;
+            return true;
+        });
+        $this->logger->expects(self::once())->method('error');
+
+        $this->apply(10);
+
+        self::assertSame(['order_update_2'], $released);
     }
 
     public function testReturnsEveryReasonOfAnAggregateInputException(): void
@@ -327,7 +345,7 @@ class ApplyTest extends ChangeToolTestCase
         $this->handler->method('apply')->willThrowException($exception);
 
         try {
-            $this->tool()->execute(['change_id' => 10]);
+            $this->apply(10);
             self::fail('Expected a refusal.');
         } catch (ChangeRefusedException $e) {
             self::assertSame('Invalid email. Invalid name.', $e->getMessage());
@@ -354,7 +372,7 @@ class ApplyTest extends ChangeToolTestCase
 
         $this->expectException(ChangeRefusedException::class);
         $this->expectExceptionMessage($failure->getMessage());
-        $this->tool()->execute(['change_id' => 10]);
+        $this->apply(10);
     }
 
     public function testOtherFailuresBecomeGenericAndKeepTheCause(): void
@@ -364,7 +382,7 @@ class ApplyTest extends ChangeToolTestCase
         $this->handler->method('apply')->willThrowException($cause);
 
         try {
-            $this->tool()->execute(['change_id' => 10]);
+            $this->apply(10);
             self::fail('Expected a failure.');
         } catch (\Throwable $e) {
             self::assertNotInstanceOf(LocalizedException::class, $e);
@@ -377,7 +395,7 @@ class ApplyTest extends ChangeToolTestCase
         $this->rows[10] = $this->row(['applied_at' => self::NOW, 'before_json' => '{"email":"orig@example.com"}']);
         $this->rows[11] = $this->row([
             'change_id' => 11,
-            'tool' => 'change.revert_preview',
+            'tool' => 'change.revert',
             'reverts_change_id' => 10,
             'before_json' => '{"email":"new@example.com"}',
             'revert_refusal' => 'A revert cannot be reverted; preview the change again.',
@@ -391,21 +409,18 @@ class ApplyTest extends ChangeToolTestCase
             self::callback(static fn (ChangeActor $a): bool => $a->revertsChangeId === 10)
         );
 
-        $result = $this->tool()->execute(['change_id' => 11]);
-
-        $data = $this->decodeResult($result);
-        self::assertFalse($data['reversible']);
+        $this->apply(11);
     }
 
     public function testRevertRefusedWhenAnotherRevertWasApplied(): void
     {
         $this->rows[10] = $this->row(['applied_at' => self::NOW]);
-        $this->rows[11] = $this->row(['change_id' => 11, 'tool' => 'change.revert_preview', 'reverts_change_id' => 10]);
+        $this->rows[11] = $this->row(['change_id' => 11, 'tool' => 'change.revert', 'reverts_change_id' => 10]);
         $this->resource->method('findAppliedRevertId')->willReturn(12);
         $this->handler->expects(self::never())->method('restore');
 
         $this->expectException(ChangeRefusedException::class);
-        $this->expectExceptionMessage('already reverted by change #12');
-        $this->tool()->execute(['change_id' => 11]);
+        $this->expectExceptionMessage('already undone by change #12');
+        $this->apply(11);
     }
 }

@@ -56,6 +56,7 @@ class ToolResourceTreeTest extends TestCase
         $this->toolRegistry->method('all')->willReturn([
             $this->makeTool('system.store.list', 'Magebit_Mcp::tool_system_store_list'),
             $this->makeTool('system.store.info', 'Magebit_Mcp::tool_system_store_info'),
+            $this->makeTool('change.decide', 'Magebit_Mcp::tool_change_apply'),
         ]);
 
         $this->helper = new ToolResourceTree(
@@ -189,6 +190,10 @@ class ToolResourceTreeTest extends TestCase
                                 'id' => 'Magebit_Mcp::tool_system_store_info',
                                 'title' => 'Tool: Get Store',
                             ],
+                            [
+                                'id' => 'Magebit_Mcp::tool_change_apply',
+                                'title' => 'Apply Approved Changes',
+                            ],
                         ],
                     ]],
                 ]],
@@ -216,5 +221,15 @@ class ToolResourceTreeTest extends TestCase
             $out[$id] = $node;
         }
         return $out;
+    }
+
+    public function testThePermissionToApplyIsNotAToolToChoose(): void
+    {
+        $this->resourceProvider->method('getAclResources')->willReturn($this->fixtureResources());
+
+        $this->assertSame(
+            ['Magebit_Mcp::tool_system_store_list', 'Magebit_Mcp::tool_system_store_info'],
+            array_keys($this->indexLeavesById($this->helper->buildUnrestricted()))
+        );
     }
 }

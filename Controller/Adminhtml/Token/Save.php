@@ -14,6 +14,7 @@ use Exception;
 use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Helper\Acl\ToolResourceTree;
 use Magebit\Mcp\Model\Auth\AdminUserLookup;
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
 use Magebit\Mcp\Model\Auth\TokenGenerator;
 use Magebit\Mcp\Model\Auth\TokenHasher;
 use Magebit\Mcp\Model\TokenFactory;
@@ -123,6 +124,7 @@ class Save extends Action implements HttpPostActionInterface
         $token->setName($name);
         $token->setTokenHash($hash);
         $token->setAllowWrites($allowWrites);
+        $token->setApprovalMethod(ApprovalMethod::fromValue($raw['approval_method'] ?? null));
         $token->setScopes($scopeToolNames === [] ? null : $scopeToolNames);
         if ($expiresAt !== null) {
             $token->setExpiresAt($expiresAt);
@@ -324,6 +326,7 @@ class Save extends Action implements HttpPostActionInterface
             'name' => $raw['name'] ?? '',
             'expires_at' => $raw['expires_at'] ?? '',
             'allow_writes' => $raw['allow_writes'] ?? '1',
+            'approval_method' => $raw['approval_method'] ?? '',
             'all_resources' => $raw['all_resources'] ?? '1',
             'resource' => $resourceIds,
             'scopes_tool_names' => $toolNames,

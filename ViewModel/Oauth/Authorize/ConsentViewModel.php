@@ -10,6 +10,7 @@ namespace Magebit\Mcp\ViewModel\Oauth\Authorize;
 
 use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Helper\Acl\ToolResourceTree;
+use Magebit\Mcp\Model\Config\Source\ApprovalMethodOptions;
 use Magebit\Mcp\Model\OAuth\AuthMode;
 use Magebit\Mcp\Model\OAuth\Client;
 use Magebit\Mcp\Model\OAuth\ToolGrantResolver;
@@ -32,6 +33,7 @@ class ConsentViewModel implements ArgumentInterface
      * @param Json $jsonSerializer
      * @param CollectionFactory $userCollectionFactory
      * @param ToolGrantResolver $toolGrantResolver
+     * @param ApprovalMethodOptions $approvalMethodOptions
      */
     public function __construct(
         private readonly ToolResourceTree $toolResourceTree,
@@ -39,8 +41,18 @@ class ConsentViewModel implements ArgumentInterface
         private readonly Auth $auth,
         private readonly Json $jsonSerializer,
         private readonly CollectionFactory $userCollectionFactory,
-        private readonly ToolGrantResolver $toolGrantResolver
+        private readonly ToolGrantResolver $toolGrantResolver,
+        private readonly ApprovalMethodOptions $approvalMethodOptions
     ) {
+    }
+
+    /**
+     * @return array
+     * @phpstan-return list<array{value: string, label: string}> The default comes first.
+     */
+    public function getApprovalMethodChoices(): array
+    {
+        return $this->approvalMethodOptions->toChoiceArray();
     }
 
     /**

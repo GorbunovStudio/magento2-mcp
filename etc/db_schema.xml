@@ -16,6 +16,8 @@
                 comment="JSON array of tool names this token may invoke"/>
         <column xsi:type="smallint" name="allow_writes" unsigned="true" nullable="false" default="0"
                 comment="Whether this token may invoke WRITE tools"/>
+        <column xsi:type="varchar" name="approval_method" nullable="false" length="8" default="page"
+                comment="How the user approves changes: page or chat"/>
         <column xsi:type="timestamp" name="last_used_at" on_update="false" nullable="true"
                 comment="Last successful authentication timestamp"/>
         <column xsi:type="timestamp" name="expires_at" on_update="false" nullable="true"
@@ -202,6 +204,8 @@
                 comment="Space-separated OAuth scope summary (e.g. 'mcp:read mcp:write'), derived from granted_tools_json"/>
         <column xsi:type="text" name="granted_tools_json" nullable="true"
                 comment="JSON array of MCP tool names granted at consent; replayed into the access token's scopes_json at exchange time"/>
+        <column xsi:type="varchar" name="approval_method" nullable="false" length="8" default="page"
+                comment="How the user approves changes; copied to the access token at exchange time"/>
         <column xsi:type="datetime" name="expires_at" on_update="false" nullable="false"
                 comment="UTC expiry; datetime so the first-timestamp-column auto ON UPDATE rule never resets it"/>
         <column xsi:type="timestamp" name="used_at" on_update="false" nullable="true"
@@ -345,7 +349,7 @@
         <column xsi:type="int" name="change_id" unsigned="true" nullable="false" identity="true"
                 comment="Change ID"/>
         <column xsi:type="int" name="admin_user_id" unsigned="true" nullable="true"
-                comment="Admin user who previewed the change (null if deleted)"/>
+                comment="Admin user who requested the change (null if deleted)"/>
         <column xsi:type="varchar" name="admin_username" nullable="false" length="40"
                 comment="Admin username, kept when the user is deleted"/>
         <column xsi:type="int" name="oauth_client_id" unsigned="true" nullable="true"
@@ -355,15 +359,21 @@
         <column xsi:type="int" name="token_id" unsigned="true" nullable="true"
                 comment="Token of the connection (binds only when there is no client)"/>
         <column xsi:type="varchar" name="tool" nullable="false" length="64"
-                comment="Preview tool name"/>
+                comment="Change tool name"/>
+        <column xsi:type="varchar" name="approval_method" nullable="false" length="8" default="page"
+                comment="How the change is approved, fixed when it is saved: page or chat"/>
+        <column xsi:type="varchar" name="approval_code_hash" nullable="true" length="64"
+                comment="SHA-256 of the page's approval code (null for the chat)"/>
         <column xsi:type="varchar" name="entity_type" nullable="false" length="64"
                 comment="Change handler key"/>
         <column xsi:type="int" name="entity_id" unsigned="true" nullable="false"
                 comment="Main record ID"/>
+        <column xsi:type="mediumtext" name="arguments_json" nullable="true"
+                comment="Arguments of the request, which an approval in the chat must repeat"/>
         <column xsi:type="mediumtext" name="payload_json" nullable="false"
                 comment="Validated change"/>
         <column xsi:type="mediumtext" name="diff_json" nullable="false"
-                comment="Changed values shown by the preview"/>
+                comment="Changed values shown in the Changes grid"/>
         <column xsi:type="mediumtext" name="before_json" nullable="false"
                 comment="State at the preview"/>
         <column xsi:type="mediumtext" name="after_json" nullable="true"
@@ -380,9 +390,15 @@
                 comment="UTC expiry of the pending change"/>
         <column xsi:type="datetime" name="applied_at" on_update="false" nullable="true"
                 comment="UTC time of the apply (null while pending)"/>
+        <column xsi:type="datetime" name="cancelled_at" on_update="false" nullable="true"
+                comment="UTC time the user cancelled the change"/>
 
         <constraint xsi:type="primary" referenceId="PRIMARY">
             <column name="change_id"/>
+        </constraint>
+
+        <constraint xsi:type="unique" referenceId="MAGEBIT_MCP_CHANGE_APPROVAL_CODE_HASH">
+            <column name="approval_code_hash"/>
         </constraint>
 
         <constraint xsi:type="foreign"

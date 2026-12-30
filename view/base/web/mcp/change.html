@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>Confirm a change</title>
+<style>
+  html, body { margin: 0; background: transparent; }
+  body {
+    font: 14px/1.45 var(--font-sans, system-ui, sans-serif);
+    color: var(--color-text-primary, light-dark(#141413, #faf9f5));
+  }
+  #card {
+    box-sizing: border-box; padding: 16px;
+    background: var(--color-background-primary, light-dark(#fff, #30302e));
+    border: 1px solid var(--color-border-tertiary, light-dark(#1f1e1d26, #dedcd126));
+    border-radius: var(--border-radius-lg, 10px);
+  }
+  h1 { margin: 0 0 2px; font-size: 16px; font-weight: 600; }
+  h2 { margin: 16px 0 6px; font-size: 14px; font-weight: 600; }
+  .muted { color: var(--color-text-secondary, light-dark(#3d3d3a, #c2c0b6)); }
+  #subject { margin: 0 0 12px; font-size: 13px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; overflow-wrap: anywhere; }
+  dt, dd { margin: 0; }
+  dt.label { grid-column: 1 / -1; font-weight: 600; }
+  dt.label:not(:first-child) { margin-top: 8px; }
+  dd.new { font-weight: 600; }
+  button.link { min-height: 0; padding: 0; border: 0; font-weight: 400; text-decoration: underline; }
+  ul { margin: 0; padding-left: 20px; }
+  li { margin: 3px 0; overflow-wrap: anywhere; }
+  .note { margin: 14px 0 0; padding: 8px 12px; border-radius: var(--border-radius-md, 8px);
+    background: var(--color-background-secondary, light-dark(#f5f4ed, #262624)); }
+  .note.success { color: var(--color-text-success, light-dark(#265b19, #7ab948));
+    background: var(--color-background-success, light-dark(#e9f1dc, #1b4614)); }
+  .note.danger { color: var(--color-text-danger, light-dark(#7f2c28, #ee8884));
+    background: var(--color-background-danger, light-dark(#f7ecec, #602a28)); }
+  .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  button {
+    min-height: 44px; padding: 0 18px; font: inherit; font-weight: 600; cursor: pointer;
+    border: 1px solid var(--color-border-secondary, light-dark(#1f1e1d4d, #dedcd14d));
+    border-radius: var(--border-radius-md, 8px); background: transparent; color: inherit;
+  }
+  button.primary { border-color: transparent;
+    background: var(--color-background-inverse, light-dark(#141413, #faf9f5));
+    color: var(--color-text-inverse, light-dark(#fff, #141413)); }
+  button:focus-visible { outline: 2px solid var(--color-ring-info, #4682d5); outline-offset: 2px; }
+  button:disabled { opacity: .5; cursor: default; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main id="card">
+  <h1 id="title">Preparing the preview…</h1>
+  <div id="details" hidden>
+    <p id="subject" class="muted"></p>
+    <dl id="changes"></dl>
+    <h2 id="effects-title"></h2>
+    <ul id="effects"></ul>
+    <p id="notice" class="note"></p>
+  </div>
+  <p id="status" class="note" role="status" hidden></p>
+  <div id="actions" class="actions" hidden>
+    <button id="cancel" type="button">Cancel</button>
+    <button id="apply" type="button" class="primary"></button>
+  </div>
+</main>
+<script>
+// Emails and names come from customers: show every value with textContent, never as HTML.
+const LISTED_RECORDS = 5;
+const UNCONFIRMED = "The store did not confirm the change. Check the record before trying again.";
+const $ = (id) => document.getElementById(id);
+const pending = new Map();
+let nextId = 1, approvalCode = null, changeId = null;
+
+function post(message) { window.parent.postMessage({ jsonrpc: "2.0", ...message }, "*"); }
+function request(method, params) {
+  const id = nextId++;
+  post({ id, method, params });
+  return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+}
+
+function applyHostContext(context) {
+  const root = document.documentElement;
+  if (context?.theme) root.style.colorScheme = context.theme;
+  for (const [name, value] of Object.entries(context?.styles?.variables ?? {})) {
+    if (value) root.style.setProperty(name, value);
+  }
+}
+
+function element(tag, text, className = "") {
+  return Object.assign(document.createElement(tag), { textContent: text, className });
+}
+
+function showStatus(text, tone) {
+  $("status").textContent = text;
+  $("status").className = "note " + tone;
+  $("status").hidden = !text;
+}
+
+function textOf(result) {
+  return (result?.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
+}
+
+async function decide(decision) {
+  const result = await request("tools/call", {
+    name: "change_decide", arguments: { approval_code: approvalCode, decision },
+  });
+  const state = result?.structuredContent;
+  if (typeof state?.status !== "string" || typeof state.message !== "string") throw new Error(textOf(result));
+  return state;
+}
+
+function showState({ status, message }) {
+  const open = status === "waiting" || status === "failed";
+  $("actions").hidden = !open;
+  $("apply").disabled = $("cancel").disabled = false;
+  $("notice").hidden = !open;
+  if (status === "waiting") return showStatus("", "");
+  showStatus(message, { applied: "success", cancelled: "" }[status] ?? "danger");
+}
+
+function showUnconfirmed(error) {
+  $("actions").hidden = true;
+  showStatus(error?.message || UNCONFIRMED, "danger");
+}
+
+async function act(decision) {
+  $("apply").disabled = $("cancel").disabled = true;
+  let state;
+  try {
+    state = await decide(decision);
+  } catch (error) {
+    // The decision may have reached the store, so ask for the status instead of sending it again.
+    try { state = await decide("status"); }
+    catch (statusError) { return showUnconfirmed(error?.message ? error : statusError); }
+  }
+  showState(state);
+  const text = `Change ${changeId}, status "${state.status}": ${state.message}`;
+  request("ui/update-model-context", { content: [{ type: "text", text }] }).catch(() => {});
+}
+
+function effectItem({ text, records = [] }) {
+  const item = element("li", text);
+  if (!records.length) return item;
+  const list = element("span", ": " + records.slice(0, LISTED_RECORDS).join(", "));
+  item.append(list);
+  if (records.length > LISTED_RECORDS) {
+    const more = element("button", `Show all ${records.length}`, "link");
+    more.type = "button";
+    more.addEventListener("click", () => { list.textContent = ": " + records.join(", "); more.remove(); });
+    item.append(" ", more);
+  }
+  return item;
+}
+
+function showWithoutPreview(result) {
+  const data = result?.structuredContent;
+  $("details").hidden = $("actions").hidden = true;
+  if (data?.status === "invalid") {
+    $("title").textContent = "This change is not possible";
+    return showStatus((data.errors ?? []).join(" "), "danger");
+  }
+  $("title").textContent = "The preview did not arrive";
+  showStatus(textOf(result) || "Nothing was changed. Ask for the change again.", "danger");
+}
+
+function showResult(result) {
+  const view = result?._meta?.["magebit-mcp/change"];
+  approvalCode = view?.approval_code ?? null;
+  changeId = result?.structuredContent?.change_id ?? "";
+  if (!approvalCode) return showWithoutPreview(result);
+  $("title").textContent = view.title;
+  $("subject").textContent = view.subject;
+  $("subject").hidden = !view.subject;
+  $("changes").replaceChildren(...view.changes.flatMap(({ label, old, new: value }) => [
+    element("dt", label, "label"),
+    element("dt", "From", "muted"), element("dd", old), element("dt", "To", "muted"), element("dd", value, "new"),
+  ]));
+  $("effects-title").textContent = view.effects_title;
+  $("effects-title").hidden = !view.effects.length;
+  $("effects").replaceChildren(...view.effects.map(effectItem));
+  $("notice").textContent = view.notice;
+  $("apply").textContent = view.apply_label;
+  $("details").hidden = false;
+  // The page can be opened again after a decision, so the store decides whether the buttons are shown.
+  decide("status").then(showState, showUnconfirmed);
+}
+
+$("apply").addEventListener("click", () => act("apply"));
+$("cancel").addEventListener("click", () => act("cancel"));
+
+window.addEventListener("message", ({ source, data }) => {
+  if (source !== window.parent || data?.jsonrpc !== "2.0") return;
+  if (data.method === undefined) {
+    const waiting = pending.get(data.id);
+    pending.delete(data.id);
+    if (data.error) waiting?.reject(new Error(data.error.message));
+    else waiting?.resolve(data.result);
+  } else if (data.method === "ui/notifications/tool-result") {
+    showResult(data.params);
+  } else if (data.method === "ui/notifications/tool-cancelled") {
+    $("title").textContent = "The request was cancelled. Nothing was changed.";
+  } else if (data.method === "ui/notifications/host-context-changed") {
+    applyHostContext(data.params);
+  } else if (data.id !== undefined) {
+    post({ id: data.id, result: {} });
+  }
+});
+
+new ResizeObserver(() => post({
+  method: "ui/notifications/size-changed",
+  params: { width: Math.ceil($("card").offsetWidth), height: Math.ceil($("card").offsetHeight) },
+})).observe($("card"));
+
+request("ui/initialize", {
+  protocolVersion: "2026-01-26",
+  appInfo: { name: "magebit-mcp-change", version: "1.0.0" },
+  appCapabilities: { availableDisplayModes: ["inline"] },
+}).then((result) => {
+  applyHostContext(result.hostContext);
+  post({ method: "ui/notifications/initialized" });
+});
+</script>
+</body>
+</html>

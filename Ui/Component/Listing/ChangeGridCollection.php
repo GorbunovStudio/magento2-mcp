@@ -18,8 +18,8 @@ use Magento\Framework\View\Element\UiComponent\DataProvider\SearchResult;
 class ChangeGridCollection extends SearchResult
 {
     private const COLUMNS = [
-        'change_id', 'admin_user_id', 'admin_username', 'client_name', 'tool', 'entity_type', 'entity_id',
-        'diff_json', 'revert_refusal', 'reverts_change_id', 'created_at', 'applied_at',
+        'change_id', 'admin_user_id', 'admin_username', 'client_name', 'tool', 'approval_method', 'entity_type',
+        'entity_id', 'diff_json', 'revert_refusal', 'reverts_change_id', 'created_at', 'applied_at',
     ];
 
     /**

@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Magebit\Mcp\Model\OAuth;
 
 use Magebit\Mcp\Exception\OAuthException;
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
 use Magebit\Mcp\Model\Auth\TokenGenerator;
 use Magebit\Mcp\Model\Auth\TokenHasher;
 use Magebit\Mcp\Model\Config\ModuleConfig;
@@ -51,6 +52,7 @@ class AccessTokenIssuer
      * @param bool $allowWrites
      * @param array<int, string>|null $toolNames
      * @param int|null $parentRefreshTokenId
+     * @param ApprovalMethod $approvalMethod
      * @return IssuedTokenPair
      */
     public function issue(
@@ -59,7 +61,8 @@ class AccessTokenIssuer
         int $adminUserId,
         bool $allowWrites,
         ?array $toolNames = null,
-        ?int $parentRefreshTokenId = null
+        ?int $parentRefreshTokenId = null,
+        ApprovalMethod $approvalMethod = ApprovalMethod::PAGE
     ): IssuedTokenPair {
         // Refresh-token rotation already revokes the predecessor — re-applying the policy
         // here would nuke the token being replaced and break long-lived sessions.
@@ -88,6 +91,7 @@ class AccessTokenIssuer
         $token->setName(sprintf('OAuth: %s', mb_substr($oauthClientName, 0, 121)));
         $token->setTokenHash($accessHash);
         $token->setAllowWrites($allowWrites);
+        $token->setApprovalMethod($approvalMethod);
         $token->setExpiresAt($accessExpiresAt);
         $token->setOAuthClientId($oauthClientId);
         $token->setScopes($normalizedTools);

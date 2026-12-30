@@ -15,11 +15,11 @@ namespace Magebit\Mcp\Api;
 interface AppliedChangeResolverInterface
 {
     /**
-     * @param array $changes The changes the preview showed.
+     * @param array $changes The changes as saved with the preview.
      * @phpstan-param list<array<string, mixed>> $changes
      * @param array $after The handler's snapshot taken right after the apply.
      * @phpstan-param array<string, mixed> $after
-     * @return array The changes to store and return.
+     * @return array The changes to store.
      * @phpstan-return list<array<string, mixed>>
      */
     public function resolveChanges(array $changes, array $after): array;

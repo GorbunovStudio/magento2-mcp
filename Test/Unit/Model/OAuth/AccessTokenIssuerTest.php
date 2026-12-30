@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Magebit\Mcp\Test\Unit\Model\OAuth;
 
 use Magebit\Mcp\Exception\OAuthException;
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
 use Magebit\Mcp\Model\Auth\TokenGenerator;
 use Magebit\Mcp\Model\Auth\TokenHasher;
 use Magebit\Mcp\Model\Config\ModuleConfig;
@@ -32,6 +33,7 @@ class AccessTokenIssuerTest extends TestCase
         $token->expects(self::once())->method('setName')->with('OAuth: Claude Web');
         $token->expects(self::once())->method('setTokenHash')->with('access-hash');
         $token->expects(self::once())->method('setAllowWrites')->with(false);
+        $token->expects(self::once())->method('setApprovalMethod')->with(ApprovalMethod::CHAT);
         $token->expects(self::once())->method('setExpiresAt')->with(self::callback(
             static fn ($v) => is_string($v) && abs(strtotime($v . ' UTC') - (time() + 3600)) < 5
         ));
@@ -85,7 +87,14 @@ class AccessTokenIssuerTest extends TestCase
             $config
         );
 
-        $pair = $issuer->issue(7, 'Claude Web', 42, false, ['catalog.product.list']);
+        $pair = $issuer->issue(
+            7,
+            'Claude Web',
+            42,
+            false,
+            ['catalog.product.list'],
+            approvalMethod: ApprovalMethod::CHAT
+        );
 
         self::assertSame('access-plain', $pair->accessToken);
         self::assertSame(99, $pair->accessTokenId);

@@ -60,6 +60,33 @@ class Change extends AbstractDb
     }
 
     /**
+     * @param string $approvalCode
+     * @return array|null The change this code approves.
+     * @phpstan-return array<string, mixed>|null
+     */
+    public function fetchByApprovalCode(string $approvalCode): ?array
+    {
+        $hash = self::hashApprovalCode($approvalCode);
+        $connection = $this->connection();
+        $row = $connection->fetchRow(
+            $connection->select()->from($this->getMainTable())->where('approval_code_hash = ?', $hash)
+        );
+        $stored = is_array($row) ? $row['approval_code_hash'] ?? null : null;
+
+        return is_array($row) && is_string($stored) && hash_equals($stored, $hash) ? $row : null;
+    }
+
+    /**
+     * @param string $approvalCode
+     * @return string
+     */
+    // phpcs:ignore Magento2.Functions.StaticFunction
+    public static function hashApprovalCode(string $approvalCode): string
+    {
+        return hash('sha256', $approvalCode);
+    }
+
+    /**
      * @param array $row
      * @phpstan-param array<string, mixed> $row
      * @return int The new change ID.
@@ -89,6 +116,24 @@ class Change extends AbstractDb
     }
 
     /**
+     * Cancels a pending change; an applied one stays as it is.
+     *
+     * @param int $changeId
+     * @param string $cancelledAt UTC
+     * @return void
+     */
+    public function cancel(int $changeId, string $cancelledAt): void
+    {
+        $this->connection()->update(
+            $this->getMainTable(),
+            ['cancelled_at' => $cancelledAt],
+            ['change_id = ?' => $changeId, 'applied_at IS NULL', 'cancelled_at IS NULL']
+        );
+    }
+
+    /**
+     * Deletes the expired changes that were never applied, cancelled ones included.
+     *
      * @param string $now UTC
      * @return void
      */

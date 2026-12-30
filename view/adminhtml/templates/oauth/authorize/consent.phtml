@@ -9,6 +9,7 @@
  */
 declare(strict_types=1);
 
+use Magebit\Mcp\Model\Config\Source\ApprovalMethodOptions;
 use Magebit\Mcp\Model\OAuth\Client;
 use Magebit\Mcp\ViewModel\Oauth\Authorize\ConsentViewModel;
 
@@ -76,6 +77,16 @@ $serviceAdminName = $viewModel->getServiceAdminDisplayName($client);
                 Each change still needs your role's permission and a preview before it is applied.
                 Write tools also require the server-wide <em>Allow Write Tools</em> setting to be enabled.
             </p>
+            <div class="mcp-oauth-consent__approval" role="radiogroup" aria-labelledby="mcp-approval-method-label">
+                <strong id="mcp-approval-method-label">Confirm changes</strong><br/>
+                <?php foreach ($viewModel->getApprovalMethodChoices() as $index => $choice): ?>
+                    <?php $inputId = 'mcp-approval-method-' . $choice['value']; ?>
+                    <input type="radio" id="<?= $escaper->escapeHtmlAttr($inputId) ?>" name="approval_method"
+                           value="<?= $escaper->escapeHtmlAttr($choice['value']) ?>"<?= $index === 0 ? ' checked="checked"' : '' ?>/>
+                    <label for="<?= $escaper->escapeHtmlAttr($inputId) ?>"><?= $escaper->escapeHtml($choice['label']) ?></label><br/>
+                <?php endforeach; ?>
+                <p class="mcp-oauth-consent__note"><?= $escaper->escapeHtml(ApprovalMethodOptions::getNote()) ?></p>
+            </div>
         </fieldset>
 
         <button type="submit" name="oauth_action" value="approve"

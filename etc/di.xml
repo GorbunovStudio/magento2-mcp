@@ -349,6 +349,27 @@
                 <item name="prompts_get" xsi:type="object">
                     Magebit\Mcp\Model\JsonRpc\Handler\PromptsGetHandler
                 </item>
+                <item name="resources_list" xsi:type="object">
+                    Magebit\Mcp\Model\JsonRpc\Handler\ResourcesListHandler
+                </item>
+                <item name="resources_read" xsi:type="object">
+                    Magebit\Mcp\Model\JsonRpc\Handler\ResourcesReadHandler
+                </item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Pages that clients show in the chat. Raise `version` whenever the file changes: clients keep the address
+         they saw, and every address from version 1 on returns the current file. -->
+    <type name="Magebit\Mcp\Model\App\PageRegistry">
+        <arguments>
+            <argument name="pages" xsi:type="array">
+                <item name="change" xsi:type="array">
+                    <item name="title" xsi:type="string">Confirm a change</item>
+                    <item name="module" xsi:type="string">Magebit_Mcp</item>
+                    <item name="file" xsi:type="string">base/web/mcp/change.html</item>
+                    <item name="version" xsi:type="number">1</item>
+                </item>
             </argument>
         </arguments>
     </type>
@@ -422,11 +443,11 @@
                 <item name="system.log.grep" xsi:type="object">
                     Magebit\Mcp\Tool\System\Log\Grep
                 </item>
-                <item name="change.apply" xsi:type="object">
-                    Magebit\Mcp\Tool\Change\Apply
+                <item name="change.decide" xsi:type="object">
+                    Magebit\Mcp\Tool\Change\Decide
                 </item>
-                <item name="change.revert_preview" xsi:type="object">
-                    Magebit\Mcp\Tool\Change\RevertPreview
+                <item name="change.revert" xsi:type="object">
+                    Magebit\Mcp\Tool\Change\Revert
                 </item>
             </argument>
         </arguments>

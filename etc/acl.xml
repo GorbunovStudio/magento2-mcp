@@ -58,9 +58,9 @@
                             <resource id="Magebit_Mcp::tool_system_log_grep"
                                       title="Tool: Search Log File" sortOrder="180"/>
                             <resource id="Magebit_Mcp::tool_change_apply"
-                                      title="Tool: Apply Change" sortOrder="190"/>
-                            <resource id="Magebit_Mcp::tool_change_revert_preview"
-                                      title="Tool: Preview Revert of a Change" sortOrder="200"/>
+                                      title="Apply Approved Changes" sortOrder="190"/>
+                            <resource id="Magebit_Mcp::tool_change_revert"
+                                      title="Undo a Change" sortOrder="200"/>
                         </resource>
                         <resource id="Magebit_Mcp::config" title="MCP Configuration" sortOrder="40"/>
                     </resource>

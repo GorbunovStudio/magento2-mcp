@@ -9,15 +9,15 @@ declare(strict_types=1);
 namespace Magebit\Mcp\Api;
 
 use Magebit\Mcp\Api\Data\ChangeActor;
+use Magebit\Mcp\Api\Data\ChangePreview;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Validation\ValidationException;
 
 /**
- * One kind of change of the preview and apply flow. A module registers its implementation in the `handlers`
- * argument of {@see \Magebit\Mcp\Model\Change\ChangeHandlerPool}, keyed by the entity type its preview tool passes to
- * {@see ChangePlannerInterface::plan()}.
+ * One kind of change of the change flow. A module registers its implementation in the `handlers` argument of
+ * {@see \Magebit\Mcp\Model\Change\ChangeHandlerPool}, keyed by the entity type its {@see ChangeToolInterface} returns.
  *
- * The payload is the validated change that the preview tool built; it holds everything the outcome depends on.
+ * The payload is the validated change that the change tool built; it holds everything the outcome depends on.
  */
 interface ChangeHandlerInterface
 {
@@ -31,7 +31,7 @@ interface ChangeHandlerInterface
     public function getAclResources(): array;
 
     /**
-     * Names of the locks `change.apply` takes before the transaction, in the order to take them: the order the
+     * Names of the locks taken before the apply transaction, in the order to take them: the order the
      * Admin flow of the same records takes them, so the two cannot deadlock. Read from the database, so call it
      * outside the transaction.
      *
@@ -58,7 +58,8 @@ interface ChangeHandlerInterface
     public function snapshot(int $entityId, array $payload): array;
 
     /**
-     * The changes, computed from that snapshot alone.
+     * The changed fields for the Changes grid, computed from that snapshot alone. Leave out a field that only
+     * follows another one and is not restored independently.
      *
      * @param array $snapshot
      * @phpstan-param array<string, mixed> $snapshot
@@ -72,7 +73,8 @@ interface ChangeHandlerInterface
 
     /**
      * Why the change could not be reverted, or null. A change is reversible only when {@see restore()} gives every
-     * record exactly its before value.
+     * record exactly its before value. The reason is stored and can reach another user through `change.revert`, so it
+     * must be safe to show without access to the other records.
      *
      * @param array $snapshot State before the change.
      * @phpstan-param array<string, mixed> $snapshot
@@ -81,6 +83,33 @@ interface ChangeHandlerInterface
      * @return string|null
      */
     public function getRevertRefusal(array $snapshot, array $payload): ?string;
+
+    /**
+     * What people and the assistant see before the change is approved. It may read details outside the snapshot, such
+     * as a customer's name; those never block an approval. Records the user may not view are given as a count.
+     *
+     * @param array $snapshot
+     * @phpstan-param array<string, mixed> $snapshot
+     * @param array $payload
+     * @phpstan-param array<string, mixed> $payload
+     * @return ChangePreview
+     * @throws LocalizedException
+     */
+    public function getPreview(array $snapshot, array $payload): ChangePreview;
+
+    /**
+     * The preview of an undo: what will be restored and who gets an email. It does not say whether it can be undone.
+     *
+     * @param array $before The original change's before snapshot.
+     * @phpstan-param array<string, mixed> $before
+     * @param array $current The current snapshot.
+     * @phpstan-param array<string, mixed> $current
+     * @param array $payload The original change's payload.
+     * @phpstan-param array<string, mixed> $payload
+     * @return ChangePreview
+     * @throws LocalizedException
+     */
+    public function getRevertPreview(array $before, array $current, array $payload): ChangePreview;
 
     /**
      * Carries out the change inside the apply transaction.

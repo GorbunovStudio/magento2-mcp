@@ -37,12 +37,19 @@ class ChangeRowReader
             return [];
         }
         $row = $this->resource->fetch($changeId);
-        if ($row === null) {
-            return [];
-        }
-        $resources = $this->decode($row['acl_resources_json'] ?? null);
 
-        return array_values(array_filter($resources, 'is_string'));
+        return $row === null ? [] : $this->rowAclResources($row);
+    }
+
+    /**
+     * @param array $row
+     * @phpstan-param array<string, mixed> $row
+     * @return string[]
+     * @phpstan-return list<string>
+     */
+    public function rowAclResources(array $row): array
+    {
+        return array_values(array_filter($this->decode($row['acl_resources_json'] ?? null), 'is_string'));
     }
 
     /**

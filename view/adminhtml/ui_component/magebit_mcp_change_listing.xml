@@ -78,6 +78,14 @@
                 <label translate="true">Tool</label>
             </settings>
         </column>
+        <column name="approval_method" sortOrder="55" component="Magento_Ui/js/grid/columns/select">
+            <settings>
+                <filter>select</filter>
+                <options class="Magebit\Mcp\Model\Config\Source\ApprovalMethodOptions"/>
+                <dataType>select</dataType>
+                <label translate="true">Approved</label>
+            </settings>
+        </column>
         <column name="entity_type" sortOrder="60">
             <settings>
                 <filter>text</filter>

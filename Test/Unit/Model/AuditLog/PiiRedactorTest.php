@@ -97,4 +97,17 @@ class PiiRedactorTest extends TestCase
         self::assertSame('object', (string) $xsiAttributes['type']);
         self::assertSame('Magebit\Mcp\Model\AuditLog\TextRedactor', ltrim((string) $argument, '\\'));
     }
+
+    /**
+     * @return void
+     */
+    public function testTheApprovalCodeIsNotLogged(): void
+    {
+        $out = $this->redactor?->redact(['approval_code' => 'the-code', 'decision' => 'apply']);
+
+        self::assertIsArray($out);
+        self::assertSame('apply', $out['decision']);
+        self::assertIsString($out['approval_code']);
+        self::assertStringNotContainsString('the-code', $out['approval_code']);
+    }
 }

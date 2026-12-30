@@ -69,6 +69,7 @@
     word-break: break-all;
 }
 
-#mcp-tool-choice-selected:not(:checked) ~ .mcp-oauth-consent__tree {
+#mcp-tool-choice-selected:not(:checked) ~ .mcp-oauth-consent__tree,
+#mcp-allow-changes:not(:checked) ~ .mcp-oauth-consent__approval {
     display: none;
 }

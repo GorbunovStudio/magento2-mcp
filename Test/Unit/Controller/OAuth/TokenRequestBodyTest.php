@@ -10,6 +10,7 @@ namespace Magebit\Mcp\Test\Unit\Controller\OAuth;
 
 use Magebit\Mcp\Api\LoggerInterface;
 use Magebit\Mcp\Controller\OAuth\Token;
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
 use Magebit\Mcp\Model\Auth\TokenHasher;
 use Magebit\Mcp\Model\Http\CorsResponder;
 use Magebit\Mcp\Model\OAuth\AccessTokenIssuer;
@@ -116,6 +117,7 @@ class TokenRequestBodyTest extends TestCase
         $authCode->method('getCodeChallengeMethod')->willReturn('S256');
         $authCode->method('getScope')->willReturn('mcp:read');
         $authCode->method('getGrantedTools')->willReturn($granted);
+        $authCode->method('getApprovalMethod')->willReturn(ApprovalMethod::PAGE);
         $codes = $this->createMock(AuthCodeRepository::class);
         $codes->method('getByHash')->with('hash:the-code')->willReturn($authCode);
         $codes->method('markUsed')->with(5)->willReturn(true);

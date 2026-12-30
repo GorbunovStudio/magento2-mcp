@@ -8,12 +8,16 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Model\JsonRpc\Handler;
 
+use Magebit\Mcp\Api\ChangeToolInterface;
 use Magebit\Mcp\Api\LoggerInterface;
 use Magebit\Mcp\Api\ToolInterface;
 use Magebit\Mcp\Api\ToolRegistryInterface;
 use Magebit\Mcp\Api\UnderlyingAclAwareInterface;
 use Magebit\Mcp\Model\Acl\AclChecker;
+use Magebit\Mcp\Model\App\PageRegistry;
+use Magebit\Mcp\Model\Auth\ApprovalMethod;
 use Magebit\Mcp\Model\Auth\AuthenticatedContext;
+use Magebit\Mcp\Model\Change\ChangeFlow;
 use Magebit\Mcp\Model\Config\ModuleConfig;
 use Magebit\Mcp\Model\JsonRpc\HandlerInterface;
 use Magebit\Mcp\Model\JsonRpc\Request;
@@ -23,6 +27,7 @@ use Magebit\Mcp\Model\Tool\SchemaSanitizer;
 use Magebit\Mcp\Model\Tool\ToolAvailability;
 use Magebit\Mcp\Model\Tool\WriteMode;
 use Magebit\Mcp\Model\Util\ToolDomain;
+use Magebit\Mcp\Tool\Change\Decide;
 
 class ToolsListHandler implements HandlerInterface
 {
@@ -34,6 +39,7 @@ class ToolsListHandler implements HandlerInterface
      * @param LoggerInterface $logger
      * @param ToolDomain $toolDomain
      * @param DisabledTools $disabledTools
+     * @param PageRegistry $pageRegistry
      * @param ToolAvailability|null $toolAvailability Optional so existing callers keep working; wired in di.xml
      */
     public function __construct(
@@ -44,6 +50,7 @@ class ToolsListHandler implements HandlerInterface
         private readonly LoggerInterface $logger,
         private readonly ToolDomain $toolDomain,
         private readonly DisabledTools $disabledTools,
+        private readonly PageRegistry $pageRegistry,
         private readonly ?ToolAvailability $toolAvailability = null
     ) {
     }
@@ -63,7 +70,10 @@ class ToolsListHandler implements HandlerInterface
     {
         $scopes = $context->token->getScopes();
         $writesAllowed = $this->config->isAllowWrites() && $context->token->getAllowWrites();
+        $approvalMethod = $context->token->getApprovalMethod();
         $tools = [];
+        $decisionTool = null;
+        $offersChanges = false;
         $hiddenByUnderlyingAcl = [];
         $unavailable = [];
 
@@ -75,7 +85,8 @@ class ToolsListHandler implements HandlerInterface
                 $unavailable[] = $tool->getName();
                 continue;
             }
-            if ($scopes !== null && !in_array($tool->getName(), $scopes, true)) {
+            $isDecision = $tool->getName() === Decide::TOOL_NAME;
+            if (!$isDecision && $scopes !== null && !in_array($tool->getName(), $scopes, true)) {
                 continue;
             }
             if ($tool->getWriteMode() === WriteMode::WRITE && !$writesAllowed) {
@@ -91,21 +102,21 @@ class ToolsListHandler implements HandlerInterface
                 continue;
             }
 
-            $displayTitle = $this->toolDomain->prefixTitle($tool->getName(), $tool->getTitle());
-            $tools[] = [
-                'name' => str_replace('.', '_', $tool->getName()),
-                'title' => $displayTitle,
-                'description' => $tool->getDescription(),
-                'inputSchema' => $this->schemaSanitizer->sanitizeForClient(
-                    $tool->getName(),
-                    $tool->getInputSchema()
-                ),
-                'annotations' => [
-                    'title' => $displayTitle,
-                    'readOnlyHint' => $tool->getWriteMode() === WriteMode::READ,
-                    'destructiveHint' => $tool->getConfirmationRequired(),
-                ],
-            ];
+            if ($isDecision) {
+                $decisionTool = $tool;
+                continue;
+            }
+            if ($tool instanceof ChangeToolInterface) {
+                if (!$this->aclChecker->isAllowed($context->adminUser, Decide::ACL_RESOURCE)) {
+                    continue;
+                }
+                $offersChanges = true;
+            }
+            $tools[] = $this->describe($tool, $approvalMethod);
+        }
+        // The tool selection never names it: the page needs it wherever a change can be requested.
+        if ($decisionTool !== null && $offersChanges && $approvalMethod === ApprovalMethod::PAGE) {
+            $tools[] = $this->describe($decisionTool, $approvalMethod);
         }
 
         $this->logger->debug(
@@ -118,6 +129,41 @@ class ToolsListHandler implements HandlerInterface
         );
 
         return Response::success($request->id, ['tools' => $tools]);
+    }
+
+    /**
+     * @param ToolInterface $tool
+     * @param ApprovalMethod $approvalMethod
+     * @return array<string, mixed>
+     */
+    private function describe(ToolInterface $tool, ApprovalMethod $approvalMethod): array
+    {
+        $schema = $tool->getInputSchema();
+        $readOnly = $tool->getWriteMode() === WriteMode::READ;
+        $destructive = $tool->getConfirmationRequired();
+        $meta = $tool->getName() === Decide::TOOL_NAME ? ['ui' => ['visibility' => ['app']]] : [];
+        if ($tool instanceof ChangeToolInterface && $approvalMethod === ApprovalMethod::PAGE) {
+            // The assistant's call only saves a request, and a destructive hint could make the client ask twice.
+            $readOnly = true;
+            $destructive = false;
+            $meta = ['ui' => ['resourceUri' => $this->pageRegistry->getUri(PageRegistry::CHANGE_PAGE)]];
+            if (isset($schema['properties']) && is_array($schema['properties'])) {
+                unset($schema['properties'][ChangeFlow::APPROVED_CHANGE_ID]);
+            }
+        }
+        $displayTitle = $this->toolDomain->prefixTitle($tool->getName(), $tool->getTitle());
+
+        return [
+            'name' => str_replace('.', '_', $tool->getName()),
+            'title' => $displayTitle,
+            'description' => $tool->getDescription(),
+            'inputSchema' => $this->schemaSanitizer->sanitizeForClient($tool->getName(), $schema),
+            'annotations' => [
+                'title' => $displayTitle,
+                'readOnlyHint' => $readOnly,
+                'destructiveHint' => $destructive,
+            ],
+        ] + ($meta === [] ? [] : ['_meta' => $meta]);
     }
 
     /**

@@ -10,9 +10,12 @@ namespace Magebit\Mcp\Test\Unit\Model\Change;
 
 use LogicException;
 use Magebit\Mcp\Api\ChangeHandlerInterface;
-use Magebit\Mcp\Api\ToolInterface;
+use Magebit\Mcp\Api\ChangeToolInterface;
+use Magebit\Mcp\Api\Data\ChangePreview;
+use Magebit\Mcp\Api\Data\PreparedChange;
 use Magebit\Mcp\Model\Change\ChangeHandlerPool;
 use Magebit\Mcp\Model\Change\ChangePlanner;
+use Magebit\Mcp\Model\Change\ChangeRowReader;
 use Magebit\Mcp\Model\Change\ConnectionColumns;
 use Magebit\Mcp\Model\Config\ModuleConfig;
 use Magebit\Mcp\Model\ResourceModel\Change as ChangeResource;
@@ -26,21 +29,22 @@ class ChangePlannerTest extends TestCase
 {
     private MockObject&ChangeHandlerInterface $handler;
     private MockObject&ChangeResource $resource;
-    private MockObject&ToolInterface $tool;
+    private MockObject&ChangeToolInterface $tool;
     private ChangePlanner $planner;
 
     protected function setUp(): void
     {
         $this->handler = $this->createMock(ChangeHandlerInterface::class);
         $this->handler->method('getAclResources')->willReturn(['Magento_Sales::actions_view']);
+        $this->handler->method('getPreview')->willReturn(new ChangePreview('', '', '', [], '', [], '', [], []));
         $this->resource = $this->createMock(ChangeResource::class);
-        $this->tool = $this->createMock(ToolInterface::class);
-        $this->tool->method('getName')->willReturn('support.order_email.preview');
-        $this->tool->method('getAclResource')->willReturn('Budsies_Mcp::preview');
+        $this->tool = $this->createMock(ChangeToolInterface::class);
+        $this->tool->method('getName')->willReturn('order.update_email');
+        $this->tool->method('getAclResource')->willReturn('Mod::order_update_email');
         $connection = $this->createMock(ConnectionColumns::class);
         $connection->method('get')->willReturn([
             'admin_user_id' => 5, 'admin_username' => 'jdoe', 'oauth_client_id' => null,
-            'client_name' => null, 'token_id' => 7,
+            'client_name' => null, 'token_id' => 7, 'approval_method' => 'page',
         ]);
         $dateTime = $this->createMock(DateTime::class);
         $dateTime->method('gmtTimestamp')->willReturn(1000);
@@ -50,6 +54,7 @@ class ChangePlannerTest extends TestCase
         $this->planner = new ChangePlanner(
             new ChangeHandlerPool(['order_email' => $this->handler]),
             $this->resource,
+            new ChangeRowReader($this->resource),
             $connection,
             $dateTime,
             $moduleConfig
@@ -72,24 +77,21 @@ class ChangePlannerTest extends TestCase
             return 9;
         });
 
-        $result = $this->planner->plan($this->tool, 'order_email', 42, ['email' => 'b']);
+        $result = $this->planner->plan($this->tool, new PreparedChange('order_email', 42, ['email' => 'b']), ['email' => 'b']);
 
-        self::assertSame([
-            'change_id' => 9,
-            'expires_at' => 'T1600',
-            'reversible' => false,
-            'revert_refusal' => 'No way back.',
-            'changes' => $diff,
-        ], $result);
+        self::assertSame(9, $result->changeId);
+        self::assertSame('T1600', $result->expiresAt);
+        self::assertFalse($result->canUndo);
+        self::assertSame(json_encode($diff), $stored['diff_json']);
         self::assertSame(5, $stored['admin_user_id']);
         self::assertNull($stored['oauth_client_id']);
         self::assertSame(7, $stored['token_id']);
-        self::assertSame('support.order_email.preview', $stored['tool']);
+        self::assertSame('order.update_email', $stored['tool']);
         self::assertSame('order_email', $stored['entity_type']);
         self::assertSame(42, $stored['entity_id']);
         self::assertSame('{"email":"b"}', $stored['payload_json']);
         self::assertSame('{"email":"a"}', $stored['before_json']);
-        self::assertSame(['Budsies_Mcp::preview', 'Magento_Sales::actions_view'], json_decode($stored['acl_resources_json'], true));
+        self::assertSame(['Mod::order_update_email', 'Magento_Sales::actions_view'], json_decode($stored['acl_resources_json'], true));
         self::assertSame('No way back.', $stored['revert_refusal']);
         self::assertSame('T1600', $stored['expires_at']);
     }
@@ -101,7 +103,7 @@ class ChangePlannerTest extends TestCase
         $this->handler->method('getRevertRefusal')->willReturn(null);
         $this->resource->method('insertRow')->willReturn(9);
 
-        self::assertTrue($this->planner->plan($this->tool, 'order_email', 42, [])['reversible']);
+        self::assertTrue($this->planner->plan($this->tool, new PreparedChange('order_email', 42, []), [])->canUndo);
     }
 
     public function testPassesAValidationExceptionOfTheDiffThroughAndStoresNothing(): void
@@ -112,12 +114,12 @@ class ChangePlannerTest extends TestCase
         $this->resource->expects(self::never())->method('deleteExpiredPending');
 
         $this->expectException(ValidationException::class);
-        $this->planner->plan($this->tool, 'order_email', 42, []);
+        $this->planner->plan($this->tool, new PreparedChange('order_email', 42, []), []);
     }
 
     public function testAnUnknownEntityTypeThrows(): void
     {
         $this->expectException(LogicException::class);
-        $this->planner->plan($this->tool, 'nope', 1, []);
+        $this->planner->plan($this->tool, new PreparedChange('nope', 1, []), []);
     }
 }

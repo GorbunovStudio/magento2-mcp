@@ -31,6 +31,7 @@ The base module ships the transport, authentication, ACL, audit log, and tool re
 - [Connecting an AI agent](#connecting-an-ai-agent)
   - [Bearer token](#bearer-token)
   - [OAuth 2.1](#oauth-21)
+- [Approving changes](#approving-changes)
 - [Security](#security)
 - [Extending](#extending)
 - [Contributing](#contributing)
@@ -47,7 +48,8 @@ The base module ships the transport, authentication, ACL, audit log, and tool re
 - Scheduled-job diagnostics (`system.cron.status`), so the AI can answer "why didn't that run automatically?" — per-job last success/error, stuck-job detection, and per-group retention. Absent run history is not evidence a job never ran: Magento prunes successful cron rows aggressively (60 minutes by default), so `no_run_history` is normal for most of the day on any job that doesn't run every few minutes
 - Read-only log diagnostics (`system.log.list` / `system.log.tail` / `system.log.grep`), so the AI can read `var/log` without shell access — basename-only, `.log` files only. Every read is bounded (line and match caps, a total byte budget) and never loads a whole file. Log lines routinely contain customer PII, tokens, or credentials, so grant the underlying tool ACLs to admin roles accordingly
 - MCP prompt support (see examples in [Prompt/System](Prompt/System/) directory)
-- A shared change flow for tools that modify data: a preview tool saves a pending change, `change.apply` applies it once for the same Admin user and connection within 15 minutes (setting **Pending Change Lifetime (minutes)** under MCP Server → General, 1–60) and refuses records that changed since, every applied change is recorded in the read-only **System → MCP → Changes** grid (permission `Magebit_Mcp::mcp_changes`, since records can hold personal data), and `change.revert_preview` with `change.apply` reverts a reversible change. Both tools have their own permission (`Magebit_Mcp::tool_change_apply`, `Magebit_Mcp::tool_change_revert_preview`). See [docs/EXTENDING.md](docs/EXTENDING.md#changes-with-a-preview-apply-and-revert)
+- A shared change flow for tools that modify data: the user asks once, sees a preview written by the store and approves it once — see [Approving changes](#approving-changes)
+- Pages that clients show in the chat (MCP Apps), served through `resources/list` and `resources/read` at versioned `ui://magebit-mcp/…` addresses. An address that a client kept from before an update returns the current page
 
 ## Quick start
 
@@ -407,6 +409,27 @@ Two scopes are advertised:
 - `mcp:write` — also invoke write tools (still subject to the global write toggle)
 
 Each OAuth client has its own scope cap and the consenting admin can narrow further at the consent screen. OAuth-issued tokens land in the same Connections list as bearer tokens, so you manage and revoke them in one place.
+
+## Approving changes
+
+A module can offer tools that change store data through the shared change flow. Such a tool changes nothing when the assistant calls it: it saves a pending change and shows the user what will change. How the user approves is a setting of the connection, **Confirm changes**, chosen on the OAuth consent page or in the **New Connection** form:
+
+| Confirm changes | The user approves | Use it |
+| --- | --- | --- |
+| **On the page (recommended)** | with the button of a page that the client shows in the chat | by default |
+| **In the chat** | by answering the assistant, which then calls the tool again | only when the app does not show the page. The assistant can then apply a change without asking |
+
+System → MCP → Connections shows the method. To switch it, disconnect the store in the client, connect it again, choose the other method on the consent page and ask for the change again. A change that already waits keeps its method.
+
+A pending change can be approved once, by the same Admin user through the same client, within 15 minutes (**Pending Change Lifetime (minutes)** under MCP Server → General, 1–60). It is refused when its records changed since the preview. Applied changes are listed in the read-only **System → MCP → Changes** grid, and the assistant can undo a reversible one with `change.revert`, which needs the same approval.
+
+Permissions, besides the tool's own:
+
+- `Magebit_Mcp::tool_change_apply` (**Apply Approved Changes**) — needed for every change, by both methods. It is not a tool to select on a connection; only the role editor offers it
+- `Magebit_Mcp::tool_change_revert` (**Undo a Change**)
+- `Magebit_Mcp::mcp_changes` — view the Changes grid, whose records can hold personal data
+
+The connection must also allow changes. To add your own kind of change, see [docs/EXTENDING.md](docs/EXTENDING.md#changes-the-user-approves).
 
 ## Security
 
