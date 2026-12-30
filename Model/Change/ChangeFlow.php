@@ -139,20 +139,10 @@ class ChangeFlow
         int $changeId,
         array $arguments
     ): ToolResultInterface {
-        $context = $this->contextProvider->get();
-        if ($context->token->getApprovalMethod() !== ApprovalMethod::CHAT) {
-            throw new ChangeRefusedException(
-                __(
-                    'On this connection the user approves changes on the page. Call the tool without %1.',
-                    self::APPROVED_CHANGE_ID
-                )
-            );
-        }
         $row = $this->resource->fetch($changeId);
         if ($row === null) {
-            throw new ChangeRefusedException(__('Unknown change ID.'), ChangeStatus::UNKNOWN);
+            throw new ChangeRefusedException(__('Unknown change ID.'));
         }
-        $this->applier->assertAccess($context, $row, ApprovalMethod::CHAT);
         if ($this->rowReader->string($row, 'tool') !== $tool->getName()
             || $this->sorted($arguments) !== $this->sorted($this->rowReader->decode($row['arguments_json'] ?? null))
         ) {
@@ -160,7 +150,7 @@ class ChangeFlow
                 __('The user approved another change. Call the tool with the arguments of the preview.')
             );
         }
-        $this->applier->apply($context, $row, ApprovalMethod::CHAT);
+        $this->applier->apply($this->contextProvider->get(), $row, ApprovalMethod::CHAT);
 
         return StructuredToolResult::withTextCopy(
             [

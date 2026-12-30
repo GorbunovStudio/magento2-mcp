@@ -66,14 +66,13 @@ class Change extends AbstractDb
      */
     public function fetchByApprovalCode(string $approvalCode): ?array
     {
-        $hash = self::hashApprovalCode($approvalCode);
         $connection = $this->connection();
-        $row = $connection->fetchRow(
-            $connection->select()->from($this->getMainTable())->where('approval_code_hash = ?', $hash)
-        );
-        $stored = is_array($row) ? $row['approval_code_hash'] ?? null : null;
+        $select = $connection->select()
+            ->from($this->getMainTable())
+            ->where('approval_code_hash = ?', self::hashApprovalCode($approvalCode));
+        $row = $connection->fetchRow($select);
 
-        return is_array($row) && is_string($stored) && hash_equals($stored, $hash) ? $row : null;
+        return is_array($row) ? $row : null;
     }
 
     /**

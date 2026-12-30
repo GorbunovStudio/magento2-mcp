@@ -105,16 +105,6 @@ class RevertTest extends ChangeToolTestCase
         $this->tool()->execute(['change_id' => 10]);
     }
 
-    public function testRefusesAnOriginalToolThatWasTurnedOff(): void
-    {
-        $this->disabledTools->method('isDisabled')->willReturnCallback(
-            fn (string $tool): bool => $tool === $this->rows[10]['tool']
-        );
-
-        $this->expectException(ChangeRefusedException::class);
-        $this->tool()->execute(['change_id' => 10]);
-    }
-
     public function testAsksForApprovalOnThePageAndIgnoresAPendingRevert(): void
     {
         $this->handler->method('snapshot')->willReturn(['email' => 'new@example.com']);

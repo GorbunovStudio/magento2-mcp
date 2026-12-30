@@ -135,6 +135,10 @@ class Decide implements ToolInterface
             [$status, $message] = $this->decide($this->contextProvider->get(), $row, $arguments['decision'] ?? null);
         } catch (ChangeRefusedException $e) {
             [$status, $message] = [$e->status, $e->getMessage()];
+            if ($status === ChangeStatus::OUTDATED) {
+                // The page can be opened again, and must not offer this change once more.
+                $this->cancel($row);
+            }
         } catch (Throwable $e) {
             $this->logger->error('Applying an MCP change failed.', ['exception' => $e] + $audit);
             [$status, $message] = [
@@ -164,15 +168,23 @@ class Decide implements ToolInterface
         }
         $this->applier->assertAccess($context, $row, ApprovalMethod::PAGE);
         if ($decision === self::CANCEL) {
-            $changeId = $this->rowReader->int($row, 'change_id');
-            $this->resource->cancel($changeId, $this->dateTime->gmtDate('Y-m-d H:i:s'));
+            $this->cancel($row);
             // Read again: an approval that ran at the same time wins, and the page must say so.
-            $row = $this->resource->fetch($changeId) ?? $row;
+            $row = $this->resource->fetch($this->rowReader->int($row, 'change_id')) ?? $row;
         }
         $this->applier->assertCanApprove($context, $row);
-        $this->applier->assertCurrent($row);
 
         return [ChangeStatus::WAITING, (string) __('This change waits for your approval.')];
+    }
+
+    /**
+     * @param array $row
+     * @phpstan-param array<string, mixed> $row
+     * @return void
+     */
+    private function cancel(array $row): void
+    {
+        $this->resource->cancel($this->rowReader->int($row, 'change_id'), $this->dateTime->gmtDate('Y-m-d H:i:s'));
     }
 
     /**

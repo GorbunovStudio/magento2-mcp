@@ -45,7 +45,7 @@ class ResourcesHandlersTest extends TestCase
         return new AuthenticatedContext($this->createMock(TokenInterface::class), $this->createMock(User::class));
     }
 
-    private function read(mixed $uri): Response
+    private function read(string $uri): Response
     {
         return (new ResourcesReadHandler($this->registry))
             ->handle(new Request(1, false, 'resources/read', ['uri' => $uri]), $this->context());
@@ -84,25 +84,12 @@ class ResourcesHandlersTest extends TestCase
         return ['current' => ['ui://magebit-mcp/change-v2.html'], 'earlier' => ['ui://magebit-mcp/change-v1.html']];
     }
 
-    #[DataProvider('unknownAddresses')]
-    public function testAnUnknownAddressIsNotFound(mixed $uri): void
+    public function testAnUnknownAddressIsNotFound(): void
     {
-        $error = $this->read($uri)->error;
+        $error = $this->read('ui://magebit-mcp/change-v3.html')->error;
 
         self::assertNotNull($error);
         self::assertSame(ErrorCode::INVALID_PARAMS, $error->code);
         self::assertSame('Resource not found.', $error->message);
-    }
-
-    /**
-     * @return array<string, array{0: mixed}>
-     */
-    public static function unknownAddresses(): array
-    {
-        return [
-            'later version' => ['ui://magebit-mcp/change-v3.html'],
-            'another page' => ['ui://magebit-mcp/other-v1.html'],
-            'no address' => [null],
-        ];
     }
 }

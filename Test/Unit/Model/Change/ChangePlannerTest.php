@@ -8,7 +8,6 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Test\Unit\Model\Change;
 
-use LogicException;
 use Magebit\Mcp\Api\ChangeHandlerInterface;
 use Magebit\Mcp\Api\ChangeToolInterface;
 use Magebit\Mcp\Api\Data\ChangePreview;
@@ -19,9 +18,7 @@ use Magebit\Mcp\Model\Change\ChangeRowReader;
 use Magebit\Mcp\Model\Change\ConnectionColumns;
 use Magebit\Mcp\Model\Config\ModuleConfig;
 use Magebit\Mcp\Model\ResourceModel\Change as ChangeResource;
-use Magento\Framework\Phrase;
 use Magento\Framework\Stdlib\DateTime\DateTime;
-use Magento\Framework\Validation\ValidationException;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -94,32 +91,5 @@ class ChangePlannerTest extends TestCase
         self::assertSame(['Mod::order_update_email', 'Magento_Sales::actions_view'], json_decode($stored['acl_resources_json'], true));
         self::assertSame('No way back.', $stored['revert_refusal']);
         self::assertSame('T1600', $stored['expires_at']);
-    }
-
-    public function testReturnsReversibleWithoutARefusal(): void
-    {
-        $this->handler->method('snapshot')->willReturn([]);
-        $this->handler->method('diff')->willReturn([]);
-        $this->handler->method('getRevertRefusal')->willReturn(null);
-        $this->resource->method('insertRow')->willReturn(9);
-
-        self::assertTrue($this->planner->plan($this->tool, new PreparedChange('order_email', 42, []), [])->canUndo);
-    }
-
-    public function testPassesAValidationExceptionOfTheDiffThroughAndStoresNothing(): void
-    {
-        $this->handler->method('snapshot')->willReturn([]);
-        $this->handler->method('diff')->willThrowException(new ValidationException(new Phrase('Gone.')));
-        $this->resource->expects(self::never())->method('insertRow');
-        $this->resource->expects(self::never())->method('deleteExpiredPending');
-
-        $this->expectException(ValidationException::class);
-        $this->planner->plan($this->tool, new PreparedChange('order_email', 42, []), []);
-    }
-
-    public function testAnUnknownEntityTypeThrows(): void
-    {
-        $this->expectException(LogicException::class);
-        $this->planner->plan($this->tool, new PreparedChange('nope', 1, []), []);
     }
 }

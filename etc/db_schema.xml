@@ -391,7 +391,7 @@
         <column xsi:type="datetime" name="applied_at" on_update="false" nullable="true"
                 comment="UTC time of the apply (null while pending)"/>
         <column xsi:type="datetime" name="cancelled_at" on_update="false" nullable="true"
-                comment="UTC time the user cancelled the change"/>
+                comment="UTC time the user cancelled the change or an approval found it outdated"/>
 
         <constraint xsi:type="primary" referenceId="PRIMARY">
             <column name="change_id"/>

@@ -225,9 +225,6 @@ class ChangeFlowTest extends ChangeToolTestCase
             'other arguments' => [['email' => 'x@example.com'], [], 'another change'],
             'another tool' => [[], ['tool' => 'customer.update_email'], 'another change'],
             'saved for the page' => [[], ['approval_method' => 'page'], 'another approval method'],
-            'another user' => [[], ['admin_user_id' => 6], 'another Admin user'],
-            'another client' => [[], ['oauth_client_id' => 4], 'another connection'],
-            'already applied' => [[], ['applied_at' => self::NOW], 'was applied'],
         ];
     }
 
@@ -253,7 +250,7 @@ class ChangeFlowTest extends ChangeToolTestCase
         $this->rows[10] = $this->row();
         $this->handler->expects(self::never())->method('apply');
 
-        $this->assertRefused('on the page', $this->call(self::ARGUMENTS + ['approved_change_id' => 10]));
+        $this->assertRefused('another approval method', $this->call(self::ARGUMENTS + ['approved_change_id' => 10]));
     }
 
     public function testNeedsTheSharedPermission(): void

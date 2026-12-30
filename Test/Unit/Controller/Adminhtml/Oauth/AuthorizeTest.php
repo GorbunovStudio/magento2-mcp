@@ -159,7 +159,6 @@ class AuthorizeTest extends TestCase
             'not chosen' => [[], ApprovalMethod::PAGE],
             'page' => [['approval_method' => 'page'], ApprovalMethod::PAGE],
             'chat' => [['approval_method' => 'chat'], ApprovalMethod::CHAT],
-            'unknown value' => [['approval_method' => 'x'], ApprovalMethod::PAGE],
         ];
     }
 

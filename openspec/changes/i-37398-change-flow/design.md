@@ -62,7 +62,7 @@ Both end in the same `ChangeApplier`.
 
 - `getAclResources(): string[]` — the Magento resources of the Admin action it mirrors;
 - `getLockNames(int $entityId, array $payload): string[]` — named locks in the order to take them, read from the database before the transaction;
-- `snapshot(int $entityId, array $payload): array` — a fresh read of every field the change writes and of every input its outcome depends on. It reads its main rows with locking reads (`SELECT … FOR UPDATE`), in a fixed order that the handler documents. A missing row cannot be locked: Magento's connections run at READ COMMITTED. A handler whose outcome depends on a row being absent must check that again in `apply()`, right before it writes. The same state gives the same array. It throws `ValidationException` when the record does not exist, which makes a pending change outdated;
+- `snapshot(int $entityId, array $payload): array` — a fresh read of every field the change writes and of every input its outcome depends on. It reads its main rows with locking reads (`SELECT … FOR UPDATE`), in a fixed order that the handler documents. A missing row cannot be locked: Magento's connections run at READ COMMITTED. A handler whose outcome depends on a row being absent must check that again in `apply()`, right before it writes. The same state gives the same array. It throws `ValidationException` when the record does not exist, and an approval is then refused as `outdated`;
 - `diff(array $snapshot, array $payload): array` — the fields recorded in the grid, as `{record, field, old, new}`. Omit derived fields that follow another field and are not restored independently. It throws `ValidationException` when the snapshot no longer supports the payload;
 - `getRevertRefusal(array $snapshot, array $payload): ?string` — why the change could not be reverted, or null, decided from the state before the change;
 - `apply(int $entityId, array $payload, ChangeActor $actor): void` and `restore(int $entityId, array $before, array $payload, ChangeActor $actor): void`;
@@ -129,7 +129,7 @@ For every chat change tool result, put the same data in one JSON text block in `
 
 ### The approval code
 
-`random_bytes(32)`, base64url. The row stores only its SHA-256 hash, compared with `hash_equals()`. The code finds the row and is not enough by itself: the user, connection, permissions and state are checked as well. The argument is named `approval_code` and is added to the sensitive names of `PiiRedactor`.
+`random_bytes(32)`, base64url. The row stores only its SHA-256 hash. The code finds the row and is not enough by itself: the user, connection, permissions and state are checked as well. The argument is named `approval_code` and is added to the sensitive names of `PiiRedactor`.
 
 The code keeps the assistant from approving in clients that hide `_meta` from it. It is not a protection against an assistant that can read the client's local files; see Risks.
 
@@ -139,7 +139,7 @@ The page calls it with `approval_code` and `decision`: `apply`, `cancel` or `sta
 
 | Outcome | Status | Show buttons |
 | --- | --- | --- |
-| Pending, not outdated and still eligible on a status check | `waiting` | Yes |
+| Pending and still eligible on a status check | `waiting` | Yes |
 | Applied or already applied | `applied` | No |
 | Cancelled or already cancelled | `cancelled` | No |
 | Expired, including while waiting for locks | `expired` | No |
@@ -148,7 +148,7 @@ The page calls it with `approval_code` and `decision`: `apply`, `cancel` or `sta
 | Unknown code or missing change row | `unknown` | No |
 | Busy record, Magento validation or duplicate-email rejection, or unexpected apply failure after rollback | `failed` | Yes, while pending |
 
-A status check compares the snapshot and looks for another applied undo as an apply does, but without the named locks and the transaction; the apply checks again under them. When it finds a difference it reads the row once more, because an apply that ran meanwhile changes the records itself.
+An `apply` refused as `outdated` closes the change like Cancel does, after the rollback, so a page that is opened again shows `cancelled` without buttons.
 
 For `failed`, show the retry message for a busy record, the reasons for a Magento rejection and a generic message for an unexpected failure. No failure state needs persisting: a later `status` reads the saved change. A refusal before the tool executes follows the existing JSON-RPC path (see Pages).
 
@@ -232,7 +232,7 @@ The columns stay as they are, with these additions:
 | `approval_method` | `page` or `chat`, fixed when the change is saved |
 | `approval_code_hash` | the hash of the code, unique; null for the chat |
 | `arguments_json` | the arguments of the first call |
-| `cancelled_at` | set by Cancel |
+| `cancelled_at` | set by Cancel, and when an approval finds the change outdated |
 
 `tool` holds the change tool's name. No data needs migrating: the module is not in use yet. Rows of the first version on development machines are deleted.
 
@@ -254,6 +254,7 @@ The first task checks the page with the current versions in the three clients, w
 - [Existing classes of the module change.] → The changes are small and additive, and other tools keep their definitions and results.
 - [Locking reads can deadlock with other writers of the same rows.] → One side is rolled back, the change stays pending, and the user can press the button again.
 - [A handler's external effects, such as a customer email, are not rolled back.] → Handlers send them after their database writes and before commit. A commit failure after sending is accepted.
+- [A preview that became outdated still shows its buttons when it is opened again before anyone tried to apply it.] → Accepted. Pressing Apply changes nothing, says that the records changed and closes the change.
 - [Change records grow without purging, and pending rows keep personal data until the next request deletes them.] → Both are behind the grid permission and the database.
 
 ## Migration Plan

@@ -15,7 +15,6 @@ use Magebit\Mcp\Model\Change\ChangeApplier;
 use Magebit\Mcp\Model\Change\ChangeFlow;
 use Magebit\Mcp\Model\Change\ChangePlanner;
 use Magebit\Mcp\Model\Change\ChangeRowReader;
-use Magebit\Mcp\Model\Change\ChangeStatus;
 use Magebit\Mcp\Model\ResourceModel\Change as ChangeResource;
 use Magebit\Mcp\Model\Tool\Schema\Builder\IntegerBuilder;
 use Magebit\Mcp\Model\Tool\Schema\Builder\ObjectBuilder;
@@ -114,7 +113,7 @@ class Revert extends AbstractChangeTool
             || $original === null
             || $this->rowReader->stringOrNull($original, 'applied_at') === null
         ) {
-            throw new ChangeRefusedException(__('Unknown or not applied change ID.'), ChangeStatus::UNKNOWN);
+            throw new ChangeRefusedException(__('Unknown or not applied change ID.'));
         }
         $this->applier->assertToolOffered($this->contextProvider->get(), $this->rowReader->string($original, 'tool'));
         if ($this->rowReader->intOrNull($original, 'reverts_change_id') !== null) {

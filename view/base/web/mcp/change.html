@@ -176,7 +176,6 @@ function showResult(result) {
   if (!approvalCode) return showWithoutPreview(result);
   $("title").textContent = view.title;
   $("subject").textContent = view.subject;
-  $("subject").hidden = !view.subject;
   $("changes").replaceChildren(...view.changes.flatMap(({ label, old, new: value }) => [
     element("dt", label, "label"),
     element("dt", "From", "muted"), element("dd", old), element("dt", "To", "muted"), element("dd", value, "new"),
@@ -204,10 +203,6 @@ window.addEventListener("message", ({ source, data }) => {
     else waiting?.resolve(data.result);
   } else if (data.method === "ui/notifications/tool-result") {
     showResult(data.params);
-  } else if (data.method === "ui/notifications/tool-cancelled") {
-    $("title").textContent = "The request was cancelled. Nothing was changed.";
-  } else if (data.method === "ui/notifications/host-context-changed") {
-    applyHostContext(data.params);
   } else if (data.id !== undefined) {
     post({ id: data.id, result: {} });
   }

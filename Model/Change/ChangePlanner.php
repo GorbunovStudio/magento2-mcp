@@ -65,8 +65,7 @@ class ChangePlanner implements ChangePlannerInterface
             $current = $this->rowReader->decode(json_encode($snapshot, JSON_THROW_ON_ERROR));
             if ($current !== $this->rowReader->decode($original['after_json'] ?? null)) {
                 throw new ChangeRefusedException(
-                    __('The records changed since the change was applied, so it cannot be undone.'),
-                    ChangeStatus::OUTDATED
+                    __('The records changed since the change was applied, so it cannot be undone.')
                 );
             }
             $changes = $this->swapped($this->rowReader->decode($original['diff_json'] ?? null));

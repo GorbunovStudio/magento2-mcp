@@ -138,29 +138,6 @@ class ChangeApplier
     }
 
     /**
-     * Refuses a pending change that an approval would find outdated. Nothing stays locked, so `apply()` checks again.
-     *
-     * @param array $row
-     * @phpstan-param array<string, mixed> $row
-     * @return void
-     * @throws ChangeRefusedException
-     * @throws JsonException
-     */
-    public function assertCurrent(array $row): void
-    {
-        $handler = $this->handlerPool->get($this->rowReader->string($row, 'entity_type'));
-        $payload = $this->rowReader->decode($row['payload_json'] ?? null);
-        try {
-            $this->original($row, false);
-            $this->assertUnchanged($row, $handler, $this->rowReader->int($row, 'entity_id'), $payload);
-        } catch (ChangeRefusedException $e) {
-            // The snapshot waits for an approval that is still running, and that approval changes the records itself.
-            $this->assertPending($this->resource->fetch($this->rowReader->int($row, 'change_id')) ?? $row);
-            throw $e;
-        }
-    }
-
-    /**
      * @param AuthenticatedContext $context
      * @param array $row The pending change; read again under its locks.
      * @phpstan-param array<string, mixed> $row
@@ -224,7 +201,7 @@ class ChangeApplier
                 );
             }
             $this->assertPending($row);
-            $original = $this->original($row, true);
+            $original = $this->lockOriginal($row);
             $this->assertUnchanged($row, $handler, $entityId, $payload);
             $this->assertNotExpired($row);
 
@@ -302,7 +279,7 @@ class ChangeApplier
         }
         if ($this->rowReader->stringOrNull($row, 'cancelled_at') !== null) {
             throw new ChangeRefusedException(
-                __('This change was cancelled. Nothing was changed.'),
+                __('This change was cancelled. Nothing was changed. %1', self::ASK_AGAIN),
                 ChangeStatus::CANCELLED
             );
         }
@@ -357,22 +334,21 @@ class ChangeApplier
     }
 
     /**
-     * For a revert row, reads the original row and refuses when another applied revert links to it.
+     * For a revert row, locks the original row and refuses when another applied revert links to it.
      *
      * @param array $row
      * @phpstan-param array<string, mixed> $row
-     * @param bool $forUpdate
      * @return array|null The original row.
      * @phpstan-return array<string, mixed>|null
      * @throws ChangeRefusedException
      */
-    private function original(array $row, bool $forUpdate): ?array
+    private function lockOriginal(array $row): ?array
     {
         $originalId = $this->rowReader->intOrNull($row, 'reverts_change_id');
         if ($originalId === null) {
             return null;
         }
-        $original = $this->resource->fetch($originalId, $forUpdate);
+        $original = $this->resource->fetch($originalId, true);
         if ($original === null) {
             throw new ChangeRefusedException(__('The change to undo no longer exists.'), ChangeStatus::OUTDATED);
         }

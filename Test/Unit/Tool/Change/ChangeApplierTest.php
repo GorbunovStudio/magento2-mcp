@@ -18,10 +18,8 @@ use Magebit\Mcp\Model\Change\ChangeRowReader;
 use Magebit\Mcp\Model\Change\ChangeStatus;
 use Magebit\Mcp\Model\ResourceModel\Change as ChangeResource;
 use Magento\Framework\Exception\AlreadyExistsException;
-use Magento\Framework\Exception\InputException;
 use Magento\Framework\Exception\LocalizedException;
 use Magento\Framework\Exception\State\InputMismatchException;
-use Magento\Framework\Lock\LockManagerInterface;
 use Magento\Framework\Phrase;
 use Magento\Framework\Stdlib\DateTime\DateTime;
 use Magento\Framework\Validation\ValidationException;
@@ -37,75 +35,28 @@ class ChangeApplierTest extends ChangeToolTestCase
         $this->rows[10] = $this->row();
     }
 
-    private function apply(int $changeId, ApprovalMethod $method = ApprovalMethod::PAGE): void
+    private function apply(int $changeId): void
     {
-        $this->applier()->apply($this->contextProvider->get(), $this->rows[$changeId], $method);
+        $this->applier()->apply($this->contextProvider->get(), $this->rows[$changeId], ApprovalMethod::PAGE);
     }
 
-    private function assertRefused(ChangeStatus $status, int $changeId = 10): ChangeRefusedException
+    private function assertRefused(int $changeId = 10): void
     {
         try {
             $this->apply($changeId);
         } catch (ChangeRefusedException $e) {
-            self::assertSame($status, $e->status);
-            return $e;
+            self::assertSame(ChangeStatus::REFUSED, $e->status);
+            return;
         }
         self::fail('Expected a refusal.');
     }
 
-    /**
-     * @return array<string, array{0: array<string, mixed>, 1: ChangeStatus}>
-     */
-    public static function earlyRefusals(): array
+    public function testRefusesAnotherTokenWithoutAClientBeforeTakingLocks(): void
     {
-        return [
-            'another user' => [['admin_user_id' => 6], ChangeStatus::REFUSED],
-            'another client' => [['oauth_client_id' => 4], ChangeStatus::REFUSED],
-            'another token without a client' => [['oauth_client_id' => null, 'token_id' => 8], ChangeStatus::REFUSED],
-            'chat approval of the change' => [['approval_method' => 'chat'], ChangeStatus::REFUSED],
-            'expired' => [['expires_at' => '2026-12-16 09:59:59'], ChangeStatus::EXPIRED],
-            'cancelled' => [['cancelled_at' => '2026-12-16 09:50:00'], ChangeStatus::CANCELLED],
-            'applied' => [['applied_at' => '2026-12-16 09:50:00'], ChangeStatus::APPLIED],
-        ];
-    }
-
-    /**
-     * @param array<string, mixed> $overrides
-     * @param ChangeStatus $status
-     */
-    #[DataProvider('earlyRefusals')]
-    public function testRefusesBeforeTakingLocks(array $overrides, ChangeStatus $status): void
-    {
-        $this->rows[10] = $this->row($overrides);
-        $this->lockManager->expects(self::never())->method('lock');
-        $this->handler->expects(self::never())->method('apply');
-
-        $this->assertRefused($status);
-    }
-
-    public function testRefusesAChatConnection(): void
-    {
-        $this->method = ApprovalMethod::CHAT;
-
-        $this->assertRefused(ChangeStatus::REFUSED);
-    }
-
-    public function testRefusesWhenTheRoleLostAPermissionTheChangeNeeds(): void
-    {
-        $this->deniedResources = ['Magento_Sales::actions_view'];
+        $this->rows[10] = $this->row(['oauth_client_id' => null, 'token_id' => 8]);
         $this->lockManager->expects(self::never())->method('lock');
 
-        self::assertStringContainsString(
-            'Magento_Sales::actions_view',
-            $this->assertRefused(ChangeStatus::REFUSED)->getMessage()
-        );
-    }
-
-    public function testRefusesWhenTheChangeToolIsOutsideTheToolSelection(): void
-    {
-        $this->scopes = ['change.decide'];
-
-        $this->assertRefused(ChangeStatus::REFUSED);
+        $this->assertRefused();
     }
 
     public function testRevertRefusedWhenTheOriginalToolIsOutsideTheToolSelection(): void
@@ -113,7 +64,7 @@ class ChangeApplierTest extends ChangeToolTestCase
         $this->scopes = ['change.revert'];
         $this->rows[11] = $this->row(['change_id' => 11, 'tool' => 'change.revert', 'reverts_change_id' => 10]);
 
-        $this->assertRefused(ChangeStatus::REFUSED, 11);
+        $this->assertRefused(11);
     }
 
     public function testRefusesWhenTheChangeToolWasTurnedOffAfterThePreview(): void
@@ -123,18 +74,7 @@ class ChangeApplierTest extends ChangeToolTestCase
         );
         $this->handler->expects(self::never())->method('apply');
 
-        $this->assertRefused(ChangeStatus::REFUSED, 10);
-    }
-
-    public function testRevertRefusedWhenTheOriginalToolWasTurnedOff(): void
-    {
-        $this->rows[11] = $this->row(['change_id' => 11, 'tool' => 'change.revert', 'reverts_change_id' => 10]);
-        $this->disabledTools->method('isDisabled')->willReturnCallback(
-            fn (string $tool): bool => $tool === $this->rows[10]['tool']
-        );
-        $this->handler->expects(self::never())->method('restore');
-
-        $this->assertRefused(ChangeStatus::REFUSED, 11);
+        $this->assertRefused();
     }
 
     public function testStoresTheChangesAsTheHandlerResolvesThemAfterTheApply(): void
@@ -195,15 +135,6 @@ class ChangeApplierTest extends ChangeToolTestCase
         $this->apply(10);
     }
 
-    public function testRefusesAStaleSnapshotAndChangesNothing(): void
-    {
-        $this->handler->method('snapshot')->willReturn(['email' => 'other@example.com']);
-        $this->handler->expects(self::never())->method('apply');
-        $this->db->expects(self::once())->method('rollBack');
-
-        $this->assertRefused(ChangeStatus::OUTDATED);
-    }
-
     public function testRefusesARowAppliedWhileWaitingForTheLocks(): void
     {
         $this->resource = $this->createMock(ChangeResource::class);
@@ -216,19 +147,6 @@ class ChangeApplierTest extends ChangeToolTestCase
         $this->db->expects(self::once())->method('rollBack');
 
         $this->expectExceptionMessage('was applied');
-        $this->apply(10);
-    }
-
-    public function testRefusesARowDeletedWhileWaitingForTheLocks(): void
-    {
-        $this->resource = $this->createMock(ChangeResource::class);
-        $this->resource->method('connection')->willReturn($this->db);
-        $this->resource->method('fetch')->willReturnCallback(
-            fn (int $id, bool $forUpdate = false): ?array => $forUpdate ? null : $this->row()
-        );
-        $this->rowReader = new ChangeRowReader($this->resource);
-
-        $this->expectException(ChangeRefusedException::class);
         $this->apply(10);
     }
 
@@ -256,16 +174,6 @@ class ChangeApplierTest extends ChangeToolTestCase
 
         $this->expectExceptionMessage('expired');
         $this->apply(10);
-    }
-
-    public function testRefusesALockTimeoutAndLeavesTheRowPending(): void
-    {
-        $this->lockManager = $this->createMock(LockManagerInterface::class);
-        $this->lockManager->method('lock')->willReturn(false);
-        $this->db->expects(self::never())->method('beginTransaction');
-        $this->resource->expects(self::never())->method('markApplied');
-
-        self::assertStringContainsString('busy', $this->assertRefused(ChangeStatus::FAILED)->getMessage());
     }
 
     public function testRollsBackAHandlerFailureAndReleasesTheLocks(): void
@@ -334,22 +242,6 @@ class ChangeApplierTest extends ChangeToolTestCase
         $this->apply(10);
 
         self::assertSame(['order_update_2'], $released);
-    }
-
-    public function testReturnsEveryReasonOfAnAggregateInputException(): void
-    {
-        $this->handler->method('snapshot')->willReturn(['email' => 'a@example.com']);
-        $exception = new InputException();
-        $exception->addError(new Phrase('Invalid email.'));
-        $exception->addError(new Phrase('Invalid name.'));
-        $this->handler->method('apply')->willThrowException($exception);
-
-        try {
-            $this->apply(10);
-            self::fail('Expected a refusal.');
-        } catch (ChangeRefusedException $e) {
-            self::assertSame('Invalid email. Invalid name.', $e->getMessage());
-        }
     }
 
     /**

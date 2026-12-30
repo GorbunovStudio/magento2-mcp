@@ -8,7 +8,6 @@ declare(strict_types=1);
 
 namespace Magebit\Mcp\Model\App;
 
-use InvalidArgumentException;
 use Magento\Framework\Exception\FileSystemException;
 use Magento\Framework\Filesystem\Driver\File;
 use Magento\Framework\Module\Dir;
@@ -39,14 +38,9 @@ class PageRegistry
     /**
      * @param string $name
      * @return string The current address.
-     * @throws InvalidArgumentException
      */
     public function getUri(string $name): string
     {
-        if (!isset($this->pages[$name])) {
-            throw new InvalidArgumentException(sprintf('No MCP page is registered as "%s".', $name));
-        }
-
         return $this->uri($name, (int) $this->pages[$name]['version']);
     }
 

@@ -24,10 +24,7 @@ class PreviewRenderer
      */
     public function render(ChangePreview $preview): string
     {
-        $blocks = ['**' . $this->escape($preview->title) . '**'];
-        if ($preview->subject !== '') {
-            $blocks[] = $this->escape($preview->subject);
-        }
+        $blocks = ['**' . $this->escape($preview->title) . '**', $this->escape($preview->subject)];
         $blocks[] = implode("\n", array_map(
             fn (array $change): string => sprintf(
                 '- %s: %s → %s',
