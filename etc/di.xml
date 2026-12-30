@@ -368,7 +368,7 @@
                     <item name="title" xsi:type="string">Confirm a change</item>
                     <item name="module" xsi:type="string">Magebit_Mcp</item>
                     <item name="file" xsi:type="string">base/web/mcp/change.html</item>
-                    <item name="version" xsi:type="number">1</item>
+                    <item name="version" xsi:type="number">2</item>
                 </item>
             </argument>
         </arguments>

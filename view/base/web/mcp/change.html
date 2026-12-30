@@ -210,10 +210,11 @@ window.addEventListener("message", ({ source, data }) => {
   }
 });
 
-new ResizeObserver(() => post({
-  method: "ui/notifications/size-changed",
-  params: { width: Math.ceil($("card").offsetWidth), height: Math.ceil($("card").offsetHeight) },
-})).observe($("card"));
+new ResizeObserver(() => {
+  // offsetWidth and offsetHeight are already rounded, which can cut off a part of a pixel and cause a scrollbar.
+  const { width, height } = $("card").getBoundingClientRect();
+  post({ method: "ui/notifications/size-changed", params: { width: Math.ceil(width), height: Math.ceil(height) } });
+}).observe($("card"));
 
 request("ui/initialize", {
   protocolVersion: "2026-01-26",
