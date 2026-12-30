@@ -18,15 +18,19 @@ A change tool SHALL be named after the action it performs. When it is called wit
 - **THEN** the result gives the reasons, and nothing can be approved
 
 ### Requirement: The user reviews a preview written by the store
-The store SHALL write the preview that the user approves. It SHALL show the action as a question, what identifies the record, the old and new value of what the user asked to change, every other effect that matters for the decision in plain words, whether the customer receives an email, and whether the change can be undone. The page and the text for the chat SHALL be made from the same preview.
+The store SHALL write one preview for the page and the chat. It SHALL show the action as a question, identify the record, show the old and new values and explain other effects and who receives an email in plain words. It SHALL say whether the change can be undone, except on an undo preview.
 
 #### Scenario: A change with other effects
 - **WHEN** a change also changes other records and sends an email
 - **THEN** the preview names those records and says who receives the email
 
 #### Scenario: A change that cannot be undone
-- **WHEN** the change cannot be reverted
+- **WHEN** the original change cannot be reverted
 - **THEN** the preview says so before the user approves
+
+#### Scenario: Reviewing an undo
+- **WHEN** the user asks to undo a change
+- **THEN** the preview says what will be restored and who receives an email, and omits the line about whether it can be undone
 
 ### Requirement: The preview stays short and within the user's permissions
 A preview SHALL NOT show internal IDs or fields that do not help the decision. More than five other records SHALL be shown as their total number and the first five, and the page SHALL let the user show all of them. Records that the user's role may not see SHALL be given only as a number, in the preview and in the assistant's data.
@@ -37,13 +41,13 @@ A preview SHALL NOT show internal IDs or fields that do not help the decision. M
 
 #### Scenario: Records the user may not see
 - **WHEN** a change also changes orders and the user's role may not view orders
-- **THEN** the preview and the data give the number of orders without their order numbers
+- **THEN** the preview and the data give the count without order numbers, and no refusal reason, undo response or approval result reveals the order numbers
 
 ### Requirement: The assistant receives data
-The result of a valid request SHALL give the assistant its status, the change ID, the expiry time, the action, the target, the changed values with old and new, the addresses that receive an email, and whether the change can be undone. Records that change in the same way SHALL share one entry. It SHALL also hold a short instruction on what to do next.
+The result of a valid preview request SHALL give the assistant its status, the change ID, the expiry time, the action, the target, the permitted old and new values, the addresses that receive an email, whether the change can be undone and a short instruction on what to do next. Records of the same kind SHALL share an entry only when the field, old value and new value match.
 
 #### Scenario: Several orders change to the same email
-- **WHEN** a change gives 150 orders the same new email
+- **WHEN** a user with order view requests a change that gives 150 orders with the same old email the same new email
 - **THEN** the data has one entry with the 150 order numbers and the old and new email
 
 ### Requirement: Approval on the page is the default
@@ -71,14 +75,31 @@ On a connection that uses the page, a change tool SHALL open the approval page w
 
 #### Scenario: The page does not appear
 - **WHEN** the client does not show the page
-- **THEN** nothing is applied, and the data tells the assistant which connection setting the user can change
+- **THEN** nothing is applied, and the assistant is instructed to tell the user to disconnect and connect the store again, choose **In the chat** under **Confirm changes** on the consent page and request the change again
+
+#### Scenario: The result of a decision does not arrive
+- **WHEN** the page receives no usable decision result
+- **THEN** it checks the status without resubmitting the decision and shows the confirmed state if available
+- **AND** if the status is unavailable too, it shows the supplied error message or "The store did not confirm the change. Check the record before trying again." without buttons or a claim of success
+
+#### Scenario: An apply can be retried
+- **WHEN** the store reports a busy record, a validation rejection or a failed apply that rolled back
+- **THEN** the page shows the failure and keeps the buttons while the change is pending; an expired, outdated, unknown or forbidden change offers no buttons
 
 ### Requirement: Approval in the chat is a setting of the connection
-Each connection SHALL have an approval method, **On the page** or **In the chat**, with the page as the default. Only a person SHALL be able to change it, on the consent page or in the Admin. The server SHALL NOT choose or change the method by itself, whatever the client declares. A renewed token SHALL keep the connection's method.
+Each connection SHALL have an approval method, **On the page** (default) or **In the chat**, chosen by a person at consent or in the New Connection form for a manual connection. The method SHALL survive code exchange and token renewal. The Connections grid SHALL show it read-only. The server SHALL NOT switch methods based on what a client declares or displays.
 
 #### Scenario: Default
 - **WHEN** a connection is created and nobody chose a method
 - **THEN** it uses the page
+
+#### Scenario: Chat chosen at consent
+- **WHEN** the user chooses **In the chat** at consent and the client exchanges the authorization code and later renews its token
+- **THEN** both tokens use the chat method and the OAuth scope is unchanged by that choice
+
+#### Scenario: Manual connection
+- **WHEN** an admin chooses **In the chat** on the New Connection form
+- **THEN** the connection uses that method and the Admin shows it without an edit action
 
 #### Scenario: The client declares no support for pages
 - **WHEN** a client that does not declare MCP Apps support calls a change tool on a connection that uses the page
@@ -93,18 +114,18 @@ On a connection that uses the chat, a change tool SHALL return the preview as te
 
 #### Scenario: The user agrees in the chat
 - **WHEN** the assistant calls the same tool with the same arguments and the change ID as `approved_change_id`
-- **THEN** the change is applied and the result says so
+- **THEN** the change is applied and the result contains only `status: applied`, `change_id` and `can_undo`
 
 #### Scenario: Other arguments
 - **WHEN** the arguments of the second call differ from those of the saved change, or the change was saved by another tool
 - **THEN** the call is refused and nothing changes
 
 ### Requirement: A change keeps the method it was saved with
-A pending change SHALL be approved only by the method it was saved with, also when the connection's setting changes in between.
+A pending change SHALL be approved only through a connection using the method the change was saved with.
 
-#### Scenario: The setting changes while a change waits
-- **WHEN** a person sets the connection to the chat method while a change waits on the page
-- **THEN** that change can still be approved only on its page
+#### Scenario: Reconnecting while a change waits
+- **WHEN** the same user reconnects the same client with the chat method while a change waits on the page
+- **THEN** the earlier change cannot be approved in the chat and the user needs a new request to approve there
 
 ### Requirement: Tool definitions match the approval method
 On a connection that uses the page, a change tool SHALL name the page, SHALL NOT offer `approved_change_id`, and SHALL be marked read-only, because the assistant's call cannot change store data; the decision tool SHALL be marked for pages only and destructive. On a connection that uses the chat, a change tool SHALL offer `approved_change_id`, SHALL name no page and SHALL be marked destructive, and the decision tool SHALL NOT be offered.
@@ -117,6 +138,14 @@ On a connection that uses the page, a change tool SHALL name the page, SHALL NOT
 - **WHEN** a client lists the tools
 - **THEN** each change tool is marked destructive and has an optional `approved_change_id`, and there is no decision tool
 
+#### Scenario: Page connection with a tool selection
+- **WHEN** the client lists a selection that includes at least one available change tool
+- **THEN** the list also includes `change_decide` for pages only, even without selecting it separately; a selection with only read tools omits it
+
+#### Scenario: Approvals in the Admin
+- **WHEN** an admin edits a role or opens the consent, New Connection or OAuth client tool selection
+- **THEN** the role editor offers **Apply Approved Changes**, the three selections omit that permission and the decision tool, and **Undo a Change** is a separate tool and permission
+
 ### Requirement: Changes need a connection with changes allowed
 Change tools SHALL be offered and run only on a connection with changes allowed and while MCP write tools are on store-wide. This SHALL hold for both approval methods and for the page's decision.
 
@@ -126,7 +155,7 @@ Change tools SHALL be offered and run only on a connection with changes allowed 
 
 #### Scenario: Changes turned off while a change waits
 - **WHEN** MCP write tools are turned off store-wide after the preview, and the user presses the button
-- **THEN** nothing changes, and the page gives the reason
+- **THEN** nothing changes and the page does not report that the change was applied
 
 ### Requirement: An approval is bound to the user and the connection
 A pending change SHALL be applied only for the Admin user who requested it, through the same connection: the same OAuth client, or the same token for a connection created in the Admin. A renewed access token of that connection SHALL still be the same connection, and separate connections of one Admin user to one client SHALL count as one.
@@ -182,7 +211,7 @@ An approval by either method SHALL require, under the user's current role, the p
 
 #### Scenario: The role lost a permission after the preview
 - **WHEN** the user's role lost the Magento permission the change needs before the approval
-- **THEN** nothing changes, and the missing permission is named
+- **THEN** nothing changes and the page does not report success; when the decision tool runs, its refusal names the missing permission
 
 #### Scenario: The connection no longer offers the change tool
 - **WHEN** the change tool was removed from the connection's tool selection before the approval

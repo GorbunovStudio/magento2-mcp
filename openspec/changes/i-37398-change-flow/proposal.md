@@ -10,7 +10,7 @@ The first version of this change had separate preview, apply and revert-preview 
 
 - **One tool per action.** A change tool, such as `order_update_email`, saves the requested change and asks for approval. There are no separate preview tools, and no apply tool for the assistant.
 - **Approval on the page (default).** The tool opens a page in the chat (an MCP App). The page shows what will change, and only its button applies the change. The button's call needs a one-time approval code that the page receives and the assistant does not.
-- **Approval in the chat (fallback).** For apps that cannot show the page, a person can set a connection to this method. The same tool is then called twice: first it returns the preview as text with a change ID, then, after the user agrees, it is called with the same arguments and `approved_change_id`.
+- **Approval in the chat (fallback).** If the page does not appear, staff reconnect the store and choose **In the chat** on the consent page. For manual connections they choose the method on the New Connection form. The same tool returns the preview and change ID as structured data and JSON text, then applies the change after agreement when called with the same arguments and `approved_change_id`.
 - **`change.revert`** replaces `change.revert_preview`. It undoes an applied change through the same approval.
 - **MCP Apps support in the module:** pages as MCP resources, and data and `_meta` in tool definitions and results.
 - **Unchanged:** the saved pending change and its lifetime setting, single use, the binding to user and connection, the permission recheck, locks, stale check, change records and the read-only System > MCP > Changes grid.
@@ -32,9 +32,9 @@ None.
 
 ## Impact
 
-- Code: `Api/` (the handler, planner and change tool contracts, the preview and actor values), `Model/Change/` (planner, applier, handler pool, resource model), `Tool/Change/` (the page's decision tool and `change.revert`), new resource handlers in `Model/JsonRpc/Handler/`, additions to `ToolsListHandler`, `ToolsCallHandler` and `InitializeHandler`, the page file, the consent page and the Connections form, the Changes grid, `etc/`.
-- Database: the table `magebit_mcp_change`, and a new column `approval_method` on `magebit_mcp_token`.
+- Code: `Api/` (the handler, planner and change tool contracts, the preview and actor values), `Model/Change/` (planner, applier, handler pool, resource model), `Tool/Change/` (the page's decision tool and `change.revert`), new resource handlers in `Model/JsonRpc/Handler/`, additions to `ToolsListHandler`, `ToolsCallHandler` and `InitializeHandler`, the page file, OAuth consent, code exchange and refresh, `ToolResourceTree`, the New Connection form, the Connections and Changes grids, `etc/`.
+- Database: the table `magebit_mcp_change`, and `approval_method` on both `magebit_mcp_oauth_auth_code` and `magebit_mcp_token`.
 - Existing tools: their definitions and results do not change.
 - Upstream: existing classes now change in the listed places, so an upstream release takes more work to rebase than with new files only.
 - Access: `Magebit_Mcp::tool_change_apply` (apply approved changes, for both methods), `Magebit_Mcp::tool_change_revert` and `Magebit_Mcp::mcp_changes`. `Magebit_Mcp::tool_change_revert_preview` is removed.
-- Docs: `README.md`, `docs/EXTENDING.md` and the database section of `CLAUDE.md`.
+- Docs: `README.md`, `docs/EXTENDING.md` and the resources, OAuth and database descriptions in `CLAUDE.md`.

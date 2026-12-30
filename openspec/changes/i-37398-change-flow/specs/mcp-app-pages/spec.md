@@ -25,11 +25,16 @@ When a page changes, its address SHALL change with it, and every earlier address
 - **THEN** the server returns the current page and the change can be approved on it
 
 ### Requirement: A tool result separates the page's content from the assistant's data
-A tool SHALL be able to return data for the assistant as structured data, and content for its page in the result's `_meta`. Content that is meant only for the page SHALL NOT appear in the structured data or in the text of the result. A tool that returns structured data SHALL NOT have to repeat it as text.
+A tool SHALL be able to return structured data for the assistant and page content in `_meta`. Page-only content SHALL NOT appear in structured data or text. Change tools using chat approval SHALL also return their structured data as one JSON text block so a client that reads only text gets the same result.
 
 #### Scenario: Result with page content
 - **WHEN** a tool returns data and page content
 - **THEN** the structured data holds only the data, `_meta` holds the page content, and the text content is empty
+
+#### Scenario: Chat approval in a text-only client
+- **WHEN** a client reads only `content` from the change tool on a chat connection
+- **THEN** one JSON text block gives the same preview text, change ID, instructions and other data as `structuredContent`, without an approval code or page content
+- **AND** the approval result is also available in both forms
 
 #### Scenario: Existing tools
 - **WHEN** a client calls a tool that returns text only
@@ -39,5 +44,5 @@ A tool SHALL be able to return data for the assistant as structured data, and co
 A tool definition SHALL be able to name the page that shows its result, and to say that only a page may call the tool. The server SHALL NOT rely on the client to hide such a tool from the assistant.
 
 #### Scenario: Tool definitions
-- **WHEN** a client lists the tools
+- **WHEN** a client lists the tools on a page connection with a change tool
 - **THEN** a change tool names its page, and the decision tool is marked for pages only
